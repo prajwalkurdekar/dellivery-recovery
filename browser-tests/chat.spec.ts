@@ -11,7 +11,7 @@ for (const width of [320, 390, 1280]) {
   test.describe(`${width}px chat`, () => {
     test.use({ viewport: { width, height: width === 1280 ? 800 : 680 }, hasTouch: width < 720 });
     test('schedules through confirmation and honours STOP', async ({ page }) => {
-      await page.goto('/');
+      await page.goto('/demo');
       const message = page.locator('form input');
       await expect(message).toBeEnabled();
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
@@ -30,7 +30,7 @@ for (const width of [320, 390, 1280]) {
 
 test('responds in Hindi, Hinglish and Tamil, and rejects an unsupported pincode', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 620 });
-  await page.goto('/');
+  await page.goto('/demo');
   const message = page.locator('form input');
   await expect(message).toBeEnabled();
   await message.fill(`${date} को सुबह भेजें`);
@@ -58,7 +58,7 @@ test('responds in Hindi, Hinglish and Tamil, and rejects an unsupported pincode'
 
 test('keeps the message composer in view with a reduced mobile viewport', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 740 });
-  await page.goto('/');
+  await page.goto('/demo');
   const input = page.locator('form input');
   await expect(input).toBeEnabled();
   await input.fill('Can you help me with my delivery?');

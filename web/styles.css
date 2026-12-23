@@ -113,6 +113,17 @@ form input { flex: 1; min-width: 0; color: var(--dark); border: 1px solid #c9d6c
 .error button { min-height: 44px; margin-left: 5px; }
 .private { display: flex; justify-content: center; }
 .private .chat { width: min(100%, 720px); }
+.demo-workspace .intro { margin-top: clamp(20px, 5vh, 46px); }
+.demo-workspace .workspace-sidebar { min-width: 0; }
+.demo-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 7px 12px; }
+.demo-actions button { min-height: 44px; padding: 6px 11px; border: 1px solid #a8bcae; border-radius: 8px; color: #1c4935; background: #f8fbf4; font-size: 13px; font-weight: 650; }
+.demo-timeline { margin-top: 9px; width: 100%; border: 1px solid #c8d8c7; border-radius: 9px; background: #f4f7ef; }
+.demo-timeline summary { min-height: 44px; padding: 12px 9px; cursor: pointer; font-size: 13px; font-weight: 650; }
+.demo-timeline summary span { margin-left: 5px; color: #416052; font-size: 11px; font-weight: 500; }
+.demo-timeline ol { margin: 0; padding: 0 8px; list-style: none; max-height: 180px; overflow: auto; }
+.demo-timeline li { display: flex; justify-content: space-between; align-items: start; gap: 8px; border-top: 1px solid #dce6d9; padding: 7px 1px; font-size: 13px; }
+.demo-timeline time, .demo-timeline small { display: block; color: #476255; font-size: 11px; }
+.phone-disconnect { min-height: 44px; margin-bottom: 5px; border: 0; padding: 3px 8px; background: transparent; color: #325e48; text-decoration: underline; font-size: 13px; }
 
 @media (max-width: 720px) {
   .workspace { min-height: 0; height: var(--chat-viewport, 100dvh); padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); gap: 0; align-items: stretch; }
@@ -133,4 +144,15 @@ form input { flex: 1; min-width: 0; color: var(--dark); border: 1px solid #c9d6c
   .private { grid-template-rows: minmax(0, 1fr); }
   .private .chat { padding-top: env(safe-area-inset-top); background: var(--dark); }
   .private .message-log { background: #f7f9f2; }
+  .demo-actions, .demo-timeline { grid-column: 1 / -1; }
+  .demo-timeline { margin-top: 0; }
+  .demo-timeline ol { max-height: 95px; }
+  .demo-timeline summary { min-height: 36px; padding-block: 7px; }
+}
+
+@media (max-width: 720px) and (max-height: 565px) {
+  .demo-workspace .practice-note { display: none; }
+  .demo-workspace .workspace-sidebar { padding-top: 4px; padding-bottom: 4px; }
+  .demo-timeline ol { max-height: 55px; }
+  .demo-timeline summary { min-height: 30px; }
 }

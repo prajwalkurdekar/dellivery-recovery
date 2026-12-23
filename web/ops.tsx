@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { CSSProperties, FormEvent } from 'react';
+import { messageId } from './client';
 import './ops.css';
 
 const statusLabels: Record<string, string> = {
@@ -54,7 +55,14 @@ function Badge({ value }: { value: string }) {
 }
 
 export function Ops() {
-  const [token, setToken] = useState(() => sessionStorage.getItem('dellivery.ops') || '');
+  const [token, setToken] = useState(() => {
+    const fragment = location.hash.slice(1);
+    if (/^[a-f0-9]{48}$/u.test(fragment)) {
+      sessionStorage.setItem('dellivery.ops', fragment);
+      history.replaceState(null, '', location.pathname + location.search);
+    }
+    return sessionStorage.getItem('dellivery.ops') || '';
+  });
   const [queue, setQueue] = useState<Queue | null>(null);
   const [selected, setSelected] = useState(() => new URLSearchParams(location.search).get('case') || '');
   const [record, setRecord] = useState<CaseDetail | null>(null);
@@ -230,7 +238,7 @@ export function Ops() {
   function send(text: string, target?: string) {
     if (!text.trim()) return;
     const previous = replyAttempt.current;
-    const id = previous?.caseId === selected && previous.text === text ? previous.id : crypto.randomUUID();
+    const id = previous?.caseId === selected && previous.text === text ? previous.id : messageId();
     replyAttempt.current = { caseId: selected, text, id };
     void perform<CaseDetail>('reply', { text, message_id: id, target }, value => {
       applyCaseUpdate(value);

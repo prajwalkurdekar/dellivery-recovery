@@ -3,6 +3,10 @@ import type { FormEvent } from 'react';
 import { createRoot } from 'react-dom/client';
 import './styles.css';
 import { Ops } from './ops';
+import { Landing } from './landing';
+import { PairDialog, PairPhone } from './pairing';
+import type { PairInfo } from './pairing';
+import { messageId, requestJson, RequestError } from './client';
 
 const languageNames = { en: 'English', hinglish: 'Hinglish', hi: 'हिन्दी', ta: 'தமிழ்' } as const;
 type Language = keyof typeof languageNames;
@@ -10,6 +14,8 @@ type Message = { role: 'agent' | 'customer' | 'staff'; text: string; at: string;
 type Chat = {
   conversation_id: string; practice: boolean; language: Language; manual_language: boolean;
   messages: Message[]; status: string; proposal: string | null; reason: string; read_only: boolean;
+  control?: 'phone' | 'device'; paired_device?: boolean; pairing?: PairInfo; ops_path?: string; shipment_label?: string;
+  timeline?: { type: string; at: string; action?: string; date?: string; slot?: string }[];
 };
 
 const scenarios = [
@@ -55,18 +61,7 @@ const copy = {
   }
 };
 
-async function call(path: string, { token, body, signal }: {
-  token?: string; body?: object; signal?: AbortSignal
-} = {}): Promise<Chat> {
-  const response = await fetch(path, {
-    method: body ? 'POST' : 'GET',
-    headers: { ...(body ? { 'Content-Type': 'application/json' } : {}), ...(token ? { Authorization: 'Bearer ' + token } : {}) },
-    ...(body ? { body: JSON.stringify(body) } : {}), signal
-  });
-  if (!response.ok) throw new Error(response.status === 404 ? 'This chat link is unavailable.' : 'Couldn’t connect. Please try again.');
-  return response.json() as Promise<Chat>;
-}
-
+const call = requestJson<Chat>;
 const privateChat = location.pathname === '/chat';
 const customerApi = '/api/customer/conversation';
 const timestamp = new Intl.DateTimeFormat('en-IN', { hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata' });
@@ -74,32 +69,55 @@ const timestamp = new Intl.DateTimeFormat('en-IN', { hour: 'numeric', minute: '2
 function App() {
   const [chat, setChat] = useState<Chat | null>(null);
   const [token, setToken] = useState('');
-  const [scenario, setScenario] = useState('reschedule');
+  const [scenario, setScenario] = useState(() => {
+    const requested = new URLSearchParams(location.search).get('scenario');
+    return scenarios.some(item => item.id === requested) ? requested! : 'reschedule';
+  });
   const [selectedLanguage, setSelectedLanguage] = useState<Language>('en');
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState('');
   const [draft, setDraft] = useState('');
+  const [pairOpen, setPairOpen] = useState(false);
+  const [pairBusy, setPairBusy] = useState(false);
+  const [pairError, setPairError] = useState('');
+  const [expired, setExpired] = useState(false);
+  const [showTimeline, setShowTimeline] = useState(() => matchMedia('(min-width: 741px)').matches);
   const operation = useRef(0);
   const activeSend = useRef(false);
+  const activePair = useRef(false);
   const sendAttempt = useRef<{ token: string; text: string; id: string } | null>(null);
   const log = useRef<HTMLDivElement>(null);
   const threadKey = useRef('');
   const language = chat?.language || selectedLanguage;
   const ui = copy[language];
 
-  function open(next = scenario, lang = selectedLanguage) {
+  function open(next = scenario, lang = selectedLanguage, resume = false) {
     const generation = ++operation.current;
     setBusy(true);
     setError('');
+    setExpired(false);
     setDraft('');
+    setToken('');
+    setChat(null);
     sendAttempt.current = null;
     const hash = location.hash.slice(1);
+    const key = 'dellivery.demo.' + next + '.' + lang;
+    const saved = !privateChat && resume ? sessionStorage.getItem(key) : null;
+    const startDemo = () => call('/api/demo/conversations', { body: { scenario: next, language: lang } });
     const request = privateChat ? call(customerApi, { token: hash })
-      : call('/api/demo/conversations', { body: { scenario: next, language: lang } });
+      : saved ? call(customerApi, { token: saved }).catch(reason => {
+        if (!(reason instanceof RequestError) || reason.status !== 404) throw reason;
+        sessionStorage.removeItem(key);
+        return startDemo();
+      }) : startDemo();
     void request.then(value => {
       if (operation.current !== generation) return;
       setChat(value);
       setToken(privateChat ? hash : value.conversation_id);
+      if (!privateChat) {
+        sessionStorage.setItem(key, value.conversation_id);
+        history.replaceState(null, '', '/demo?' + new URLSearchParams({ scenario: next, language: lang }));
+      }
     }).catch((reason: Error) => {
       if (operation.current === generation) setError(reason.message);
     }).finally(() => {
@@ -108,7 +126,8 @@ function App() {
   }
 
   useEffect(() => {
-    open('reschedule', 'en');
+    const preferred = new URLSearchParams(location.search).get('language');
+    open(scenario, Object.hasOwn(languageNames, preferred || '') ? preferred as Language : 'en', true);
   }, []);
 
   useEffect(() => {
@@ -125,16 +144,21 @@ function App() {
   }, []);
 
   useEffect(() => {
-    if (!token) return;
+    if (!token || expired) return;
     const timer = setInterval(() => {
-      if (activeSend.current || document.visibilityState === 'hidden') return;
+      if (activeSend.current || activePair.current || (privateChat && document.visibilityState === 'hidden')) return;
       const generation = operation.current;
       void call(customerApi, { token }).then(value => {
-        if (generation === operation.current && !activeSend.current) setChat(value);
-      }).catch(() => {});
-    }, 8000);
+        if (generation === operation.current && !activeSend.current && !activePair.current) setChat(value);
+      }).catch(reason => {
+        if (generation === operation.current && reason instanceof RequestError && reason.status === 404) {
+          setExpired(true);
+          setError('This chat link or pairing has ended.');
+        }
+      });
+    }, 2200);
     return () => clearInterval(timer);
-  }, [token]);
+  }, [token, expired]);
 
   useEffect(() => {
     if (!chat || !log.current) return;
@@ -145,7 +169,7 @@ function App() {
   }, [chat]);
 
   async function update(body: { text?: string; language?: string; message_id?: string }) {
-    if (!token || busy || activeSend.current) return;
+    if (!token || busy || activeSend.current || expired || chat?.control === 'phone') return;
     activeSend.current = true;
     const generation = ++operation.current;
     setBusy(true);
@@ -171,12 +195,32 @@ function App() {
     const text = message.trim();
     if (!text || !token || busy || activeSend.current) return;
     const previous = sendAttempt.current;
-    const id = previous?.text === text && previous.token === token ? previous.id : crypto.randomUUID();
+    const id = previous?.text === text && previous.token === token ? previous.id : messageId();
     sendAttempt.current = { text, token, id };
     void update({ text, message_id: id });
   }
 
+  async function pairAction(action: string, code?: string) {
+    if (!token || activePair.current) return;
+    activePair.current = true;
+    setPairBusy(true);
+    setPairError('');
+    const generation = ++operation.current;
+    try {
+      const pair = await requestJson<PairInfo>('/api/demo/pair', { token, body: { action, code } });
+      if (generation === operation.current) {
+        setChat(value => value ? { ...value, pairing: pair, control: pair.state === 'paired' ? 'phone' : 'device' } : value);
+      }
+    } catch (reason) {
+      setPairError((reason as Error).message);
+    } finally {
+      activePair.current = false;
+      setPairBusy(false);
+    }
+  }
+
   const readOnly = chat?.read_only;
+  const phoneControls = chat?.control === 'phone';
   const today = new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Kolkata', weekday: 'short' }).format();
   const suggestion = today === 'Sat'
     ? { en: 'Day after tomorrow morning', hinglish: 'Parso subah', hi: 'परसों सुबह', ta: 'நாளை மறுநாள் காலை' }[language]
@@ -190,29 +234,47 @@ function App() {
   const status = ui.statuses[chat?.status as keyof typeof ui.statuses] || '';
 
   return (
-    <main className={privateChat ? 'workspace private' : 'workspace'}>
+    <main className={privateChat ? 'workspace private' : 'workspace demo-workspace'}>
       {!privateChat && <aside className="workspace-sidebar">
         <a className="wordmark" href="/" aria-label="Dellivery home"><span className="brand-mark" aria-hidden="true">D</span>Dellivery</a>
         <div className="intro">
-          <p className="eyebrow">CUSTOMER EXPERIENCE</p>
-          <h1>Give a missed<br className="desktop-break" /> delivery another go.</h1>
-          <p>Try a delivery recovery conversation in the language you’d normally use.</p>
+          <p className="eyebrow">INTERACTIVE DEMO</p>
+          <h1>Recover a<br className="desktop-break" /> missed delivery.</h1>
         </div>
         <label className="scenario-label" htmlFor="scenario">Delivery scenario</label>
-        <select id="scenario" value={scenario} disabled={busy} onChange={event => {
+        <select id="scenario" value={scenario} disabled={busy || pairBusy || Boolean(chat?.pairing && chat.pairing.state !== 'idle')} onChange={event => {
           setScenario(event.target.value);
           open(event.target.value, language);
         }}>
           {scenarios.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}
         </select>
-        <p className="practice-note"><span aria-hidden="true" />Practice session. Changes apply only to sample shipments.</p>
-        <a className="ops-link" href="/ops">Open operations dashboard ↗</a>
+        <p className="practice-note"><span aria-hidden="true" />Practice session · Sample shipments</p>
+        <div className="demo-actions">
+          <button type="button" disabled={!chat || busy} onClick={() => {
+            setPairOpen(true);
+            if (!chat?.pairing || chat.pairing.state === 'idle') void pairAction('start');
+          }}>{phoneControls ? 'Phone connected' : chat?.pairing?.state === 'requested' ? 'Review phone request' : 'Pair a phone'}</button>
+          {chat?.ops_path && <a className="ops-link" href={chat.ops_path} target="_blank" rel="noreferrer">Open in operations ↗</a>}
+        </div>
+        {chat?.timeline && <details className="demo-timeline" open={showTimeline} onToggle={event => setShowTimeline(event.currentTarget.open)}>
+          <summary>Shipment timeline <span>{chat.shipment_label}</span></summary>
+          <ol>{chat.timeline.map((event, index) => <li key={index}>
+            <div>{({
+              ndr_opened: 'Failed attempt reported', customer_confirmed: 'Customer confirmed',
+              tms_verified: 'Simulated transport update', human_takeover: 'Operator took ownership',
+              human_resolved: 'Operator resolved the case', escalated: 'Needs an operator',
+              customer_opted_out: 'Customer opted out', reminder: 'Reminder posted'
+            } as Record<string, string>)[event.type] || event.type.replaceAll('_', ' ')}
+              {(event.date || event.action) && <small>{[event.action, event.date, event.slot].filter(Boolean).join(' · ')}</small>}
+            </div><time dateTime={event.at}>{timestamp.format(new Date(event.at))}</time>
+          </li>)}</ol>
+        </details>}
       </aside>}
       <section className="chat" aria-label="Customer chat">
         <header className="chat-header">
           <div className="chat-avatar" aria-hidden="true">D</div>
           <div className="chat-identity"><h2>{ui.mention}</h2><p>{status || (busy ? 'Connecting…' : 'Dellivery')}</p></div>
-          <select aria-label="Language" value={chat?.manual_language ? language : 'auto'} disabled={!chat || busy} onChange={event => {
+          <select aria-label="Language" value={chat?.manual_language ? language : 'auto'} disabled={!chat || busy || phoneControls || expired} onChange={event => {
             const value = event.target.value;
             if (value !== 'auto') setSelectedLanguage(value as Language);
             void update({ language: value });
@@ -234,8 +296,17 @@ function App() {
           </div>
         </div>
         <div className="chat-footer">
+          {chat?.paired_device && !expired && <button type="button" className="phone-disconnect" disabled={busy} onClick={async () => {
+            try {
+              await requestJson('/api/pair/end', { token, body: {} });
+              ++operation.current;
+              setExpired(true);
+              setError('Phone disconnected. Scan a new QR code to reconnect.');
+            } catch (reason) { setError((reason as Error).message); }
+          }}>Disconnect phone</button>}
           {error && <div className="error" role="alert">{error} {!chat && <button type="button" onClick={() => open()}>Try again</button>}</div>}
-          {readOnly ? <p className="read-only">{ui.readOnly}</p> : <>
+          {phoneControls ? <p className="read-only" role="status">The paired phone controls customer replies.</p>
+            : readOnly || expired ? <p className="read-only">{ui.readOnly}</p> : <>
             {chat && <div className="quick-replies" aria-label="Quick replies">
               {prompts.filter(prompt => !privateChat || chat.reason !== 'ADDRESS_ISSUE' || chat.proposal).map(prompt => (
                 <button key={prompt.label} type="button" disabled={busy} onClick={() => send(prompt.text)}>{prompt.label}</button>
@@ -250,8 +321,12 @@ function App() {
           </>}
         </div>
       </section>
+      {pairOpen && !privateChat && <PairDialog pair={chat?.pairing} busy={pairBusy} error={pairError}
+        onAction={(action, code) => void pairAction(action, code)} onClose={() => setPairOpen(false)} />}
     </main>
   );
 }
 
-createRoot(document.getElementById('root')!).render(location.pathname === '/ops' ? <Ops /> : <App />);
+const path = location.pathname;
+createRoot(document.getElementById('root')!).render(path === '/ops' ? <Ops /> : path === '/pair' ? <PairPhone />
+  : path === '/chat' || path === '/demo' ? <App /> : <Landing />);

@@ -10,6 +10,7 @@ import { pathToFileURL } from 'node:url';
 import { PracticeTms, scenarios } from './practice.mjs';
 import { geminiTranslatorFromEnv, providerFromEnv } from './provider.mjs';
 import { createOps } from './ops.mjs';
+import { bearer, createPairing, demoActive, pairStatus, pairView } from './pairing.mjs';
 
 function send(response, status, data) {
   response.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
@@ -36,21 +37,30 @@ function canInvite(request) {
   return actual.length === expected.length && timingSafeEqual(actual, expected);
 }
 
-function customerView(c) {
+function customerView(c, { desktop = false, now = Date.now(), pairOrigin } = {}) {
   return {
-    conversation_id: c.id, practice: c.audience === 'practice', language: c.language,
+    conversation_id: desktop ? c.id : c.displayAwb || c.awb, practice: c.audience === 'practice', language: c.language,
     manual_language: Boolean(c.manualLanguage),
     read_only: c.status === 'opted_out' || c.status === 'closed' || Boolean(c.owner && c.status === 'resolved'),
     status: c.status, messages: c.messages.map(({ role, text, at, author }) => ({ role, text, at, author })),
     proposal: c.proposal && !c.operation ? c.proposal.type : null,
-    reason: c.reason
+    reason: c.reason,
+    paired_device: !desktop && Boolean(c.demo && pairStatus(c, now) === 'paired'),
+    control: desktop && c.demo && pairStatus(c, now) === 'paired' ? 'phone' : 'device',
+    ...(desktop && c.demo ? {
+      pairing: { ...pairView(c, now), origin: pairOrigin },
+      ops_path: `/ops?case=${c.id}#${c.opsScope}`,
+      shipment_label: c.displayAwb,
+      timeline: c.events.map(({ type, at, action, date, slot }) => ({ type, at, action, date, slot }))
+    } : {})
   };
 }
 
-const types = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.png': 'image/png', '.woff2': 'font/woff2' };
+const types = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.png': 'image/png', '.webp': 'image/webp', '.woff2': 'font/woff2' };
 const dist = resolve('dist');
 async function servePage(path, response) {
-  const file = resolve(dist, path.startsWith('/assets/') ? '.' + path : 'index.html');
+  const staticAsset = path.startsWith('/assets/') || path === '/demo-hero.webp';
+  const file = resolve(dist, staticAsset ? '.' + path : 'index.html');
   if (!file.startsWith(dist + sep) || !types[extname(file)]) return send(response, 404, { error: 'Not found' });
   try {
     const content = await readFile(file);
@@ -68,9 +78,10 @@ export function makeServer({ store = new Store(process.env.LOCAL_DATA_DIR || '.l
   [providerFromEnv('AI_PRIMARY'), providerFromEnv('AI_BACKUP')].filter(Boolean),
   translationProviders = [geminiTranslatorFromEnv(), ...providers].filter(Boolean),
   evalEnabled = process.env.ENABLE_EVAL_HOOKS === 'true', accounts,
-  pollKey = process.env.TMS_SANDBOX_KEY, pollInterval = 60000 } = {}) {
+  pollKey = process.env.TMS_SANDBOX_KEY, pollInterval = 60000, pairOrigin = process.env.DEMO_PAIR_ORIGIN,
+  demoOnly = process.env.DEMO_ONLY === 'true' } = {}) {
   const agent = new Agent({ store, tms, now, providers });
-  const practice = new Agent({ store, tms: new PracticeTms(), now, providers });
+  const practice = new Agent({ store, tms: new PracticeTms(), now, providers: demoOnly ? [] : providers });
   const agentFor = c => c.audience === 'practice' ? practice : agent;
   const locks = new Map();
   const locked = async (id, execute) => {
@@ -83,7 +94,12 @@ export function makeServer({ store = new Store(process.env.LOCAL_DATA_DIR || '.l
       if (locks.get(id) === current) locks.delete(id);
     }
   };
-  const ops = createOps({ store, practice, locked, providers: translationProviders, accounts, now: agent.now, operationalKey: pollKey });
+  const ops = createOps({
+    store, practice, locked, providers: demoOnly ? [] : translationProviders,
+    accounts: demoOnly ? [] : accounts, now: agent.now, operationalKey: demoOnly ? null : pollKey
+  });
+  const pairing = createPairing({ store, locked, now: agent.now, origin: pairOrigin });
+  const view = (c, token) => customerView(c, { desktop: token === c.id, now: +agent.now(), pairOrigin });
   let pollPage = 1;
   let polling = false;
   const poll = async () => {
@@ -104,8 +120,8 @@ export function makeServer({ store = new Store(process.env.LOCAL_DATA_DIR || '.l
       polling = false;
     }
   };
-  const pollTimer = pollKey ? setInterval(() => { void poll(); }, pollInterval).unref() : null;
-  const initialPoll = pollKey ? setTimeout(() => { void poll(); }, 1000).unref() : null;
+  const pollTimer = pollKey && !demoOnly ? setInterval(() => { void poll(); }, pollInterval).unref() : null;
+  const initialPoll = pollKey && !demoOnly ? setTimeout(() => { void poll(); }, 1000).unref() : null;
   const timer = setInterval(() => {
     for (const { id, status, operation } of store.all()) {
       if (locks.has(id) || (!operation && status !== 'open')) continue;
@@ -141,6 +157,7 @@ export function makeServer({ store = new Store(process.env.LOCAL_DATA_DIR || '.l
     if (request.method === 'GET' && !path.startsWith('/api/')) return servePage(path, response);
     try {
       if (path.startsWith('/api/ops/')) return await ops(request, response, url, { send, bodyOf });
+      if (path === '/api/demo/pair' || path.startsWith('/api/pair/')) return await pairing.route(request, response, path, { send, bodyOf });
       if (request.method === 'POST' && path === '/api/demo/conversations') {
         const { scenario, language } = await bodyOf(request);
         if (!Object.hasOwn(scenarios, scenario) || !Object.hasOwn(languages, language)) {
@@ -149,11 +166,14 @@ export function makeServer({ store = new Store(process.env.LOCAL_DATA_DIR || '.l
         const awb = randomBytes(16).toString('hex');
         const c = await practice.start(awb, `practice:${scenario}:${language}:${awb}`);
         c.audience = 'practice';
+        c.demo = true;
+        c.opsScope = randomBytes(24).toString('hex');
+        c.displayAwb = 'DEMO-' + awb.slice(0, 6).toUpperCase();
         store.save(c);
-        return send(response, 200, customerView(c));
+        return send(response, 200, view(c, c.id));
       }
       if (request.method === 'POST' && path === '/api/customer/invitations') {
-        if (!canInvite(request)) return send(response, 404, { error: 'Not found' });
+        if (demoOnly || !canInvite(request)) return send(response, 404, { error: 'Not found' });
         const { awb } = await bodyOf(request);
         const key = process.env.TMS_SANDBOX_KEY;
         if (typeof awb !== 'string' || !/^[a-z0-9_-]{1,160}$/i.test(awb) || !key) {
@@ -169,10 +189,12 @@ export function makeServer({ store = new Store(process.env.LOCAL_DATA_DIR || '.l
         });
       }
       if (path === '/api/customer/conversation') {
-        const token = request.headers.authorization?.match(/^Bearer ([a-f0-9]{32}|[a-f0-9]{48})$/)?.[1];
-        const c = token?.length === 32 ? store.get(token) : token ? store.findByCustomerToken(token) : null;
+        const token = bearer(request);
+        const c = token?.length === 32 ? store.get(token) : token ? pairing.customer(token) || store.findByCustomerToken(token) : null;
         if (!c || (token.length === 32 && c.audience !== 'practice')) return send(response, 404, { error: 'Chat not found' });
-        if (request.method === 'GET') return send(response, 200, customerView(c));
+        if (demoOnly && c.audience !== 'practice') return send(response, 404, { error: 'Chat not found' });
+        if (c.demo && !demoActive(c, +agent.now())) return send(response, 404, { error: 'Demo expired' });
+        if (request.method === 'GET') return send(response, 200, view(c, token));
         if (request.method !== 'POST') return send(response, 405, { error: 'Method not allowed' });
         const { text, language, message_id: messageId } = await bodyOf(request);
         if (typeof text !== 'string' && language !== 'auto' && !Object.hasOwn(languages, language)) {
@@ -183,6 +205,16 @@ export function makeServer({ store = new Store(process.env.LOCAL_DATA_DIR || '.l
         }
         const result = await locked(c.id, async () => {
           const latest = store.get(c.id);
+          if (latest.demo) {
+            const state = pairStatus(latest, +agent.now());
+            if (!demoActive(latest, +agent.now()) || (token !== latest.id && (state !== 'paired' || latest.pair.phone !== token))) {
+              return { status: 404, error: 'This pairing ended.' };
+            }
+            if (token === latest.id && state === 'paired') {
+              return { status: 409, error: 'The phone controls customer messages while it is paired.' };
+            }
+            latest.demoActivity = agent.now().toISOString();
+          }
           if (language === 'auto') latest.manualLanguage = false;
           else if (Object.hasOwn(languages, language)) {
             latest.language = language;
@@ -197,11 +229,12 @@ export function makeServer({ store = new Store(process.env.LOCAL_DATA_DIR || '.l
             }
           }
           store.save(latest);
-          return customerView(latest);
+          return view(latest, token);
         });
+        if (result.error) return send(response, result.status, { error: result.error });
         return send(response, 200, result);
       }
-      if (!evalEnabled || request.method !== 'POST') return send(response, 404, { error: 'Not found' });
+      if (demoOnly || !evalEnabled || request.method !== 'POST') return send(response, 404, { error: 'Not found' });
       if (path === '/api/eval/conversations') {
         const { awb, tms_api_key: key } = await bodyOf(request);
         if (typeof awb !== 'string' || !/^[a-z0-9_-]{1,160}$/i.test(awb)
@@ -244,5 +277,6 @@ export function makeServer({ store = new Store(process.env.LOCAL_DATA_DIR || '.l
 
 if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
   const port = Number(process.env.PORT || 3000);
-  makeServer().listen(port, '127.0.0.1', () => console.log(`Dellivery API listening on port ${port}`));
+  const host = process.env.HOST || '127.0.0.1';
+  makeServer().listen(port, host, () => console.log(`Dellivery API listening on ${host}:${port}`));
 }

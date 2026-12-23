@@ -2,6 +2,7 @@ import { randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
 import { keyScope } from './tms.mjs';
 import { languageOf, languages } from './locales.mjs';
 import { replyPhrases, translate } from './translation.mjs';
+import { demoActive } from './pairing.mjs';
 
 const roles = new Set(['agent', 'lead', 'admin']);
 const done = new Set(['resolved', 'closed', 'opted_out']);
@@ -57,7 +58,7 @@ export function createOps({ store, practice, locked, providers, now, accounts = 
   const authToken = request => request.headers.authorization?.match(/^Bearer ([a-f0-9]{48})$/u)?.[1];
   const operationalScope = operationalKey ? keyScope(operationalKey) : null;
   const access = (session, c) => Boolean(c && (session.guest
-    ? c.audience === 'practice' && c.opsScope === session.token
+    ? c.audience === 'practice' && c.opsScope === session.token && (!c.demo || demoActive(c, +now()))
     : c.audience === 'production' && c.scope === operationalScope
       && (session.role === 'admin' || session.brands.includes(c.brand))));
 

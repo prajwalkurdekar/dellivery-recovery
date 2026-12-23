@@ -4,7 +4,15 @@ An AccioJob contest pilot for recovering failed cash-on-delivery shipments. This
 
 ## Run the chat
 
-Requires Node.js 22.14 or newer. Run `npm ci`, `npm run build` and `npm start`, then open http://127.0.0.1:3000. The labeled practice chat starts without any credentials. Try a scenario, type a custom message or use a quick reply, and choose a language manually or leave detection on.
+Requires Node.js 22.14 or newer. Run `npm ci`, `npm run build` and `npm start`, then open http://127.0.0.1:3000. The landing page links to the instant practice demo at `/demo` and the operations dashboard at `/ops`. Choose a failure scenario, type a custom message or use a quick reply, and choose a language manually or leave detection on. Practice changes appear in the sample shipment timeline and never write to the live TMS.
+
+### Pair a phone
+
+1. Open the demo on the laptop and choose **Pair a phone**.
+2. Scan the QR code and tap **Request pairing**. Check that both screens show the same code and approve on the laptop.
+3. Reply from the phone and open the same sample shipment via **Open in operations** on the laptop. Disconnect on either device to give customer input back to the laptop.
+
+On a local network, the phone needs a reachable server address. Start a demo-only instance with a separate `LOCAL_DATA_DIR`, `HOST` set to the laptop’s Wi-Fi IP, a free `PORT`, `DEMO_PAIR_ORIGIN` set to that address and port, and `DEMO_ONLY=true`. Both devices must be on a network that permits connections to the laptop. Loopback addresses work for same-computer testing. Demo-only mode disables staff authentication, configured model calls, live TMS polling and the evaluation routes. Use HTTPS for deployment. Pairing invitations expire after five minutes, are single-use and grant access to one sample shipment after approval.
 
 To open a private chat attached to the live sandbox, configure `TMS_SANDBOX_KEY` and a long random `CUSTOMER_INVITE_SECRET` in a local `.env` file. An operator can POST `{"awb":"YOUR_SANDBOX_AWB"}` to `/api/customer/invitations` with `Authorization: Bearer <invite secret>`. Open the returned path on the same origin. The fragment contains a private access token. Share it only with the intended customer.
 
