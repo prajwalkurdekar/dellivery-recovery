@@ -2,6 +2,8 @@
 
 An AccioJob contest pilot for recovering failed cash-on-delivery shipments. This revision includes a responsive customer chat, a multilingual delivery agent, an operations dashboard and a local API backed by the Dellivery sandbox.
 
+[Open the hosted Dellivery demo](https://dellivery-production.up.railway.app) to try the practice chat, QR pairing and the operations workspace.
+
 ## Run the chat
 
 Requires Node.js 22.14 or newer. Run `npm ci`, `npm run build` and `npm start`, then open http://127.0.0.1:3000. The landing page links to the instant practice demo at `/demo` and the operations dashboard at `/ops`. Choose a failure scenario, type a custom message or use a quick reply, and choose a language manually or leave detection on. Practice changes appear in the sample shipment timeline and never write to the live TMS.

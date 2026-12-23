@@ -1,5 +1,7 @@
 # Contest release
 
+The Railway release at [dellivery-production.up.railway.app](https://dellivery-production.up.railway.app) was deployed from commit `c1df585`. I verified both public evaluation routes, employee sign-in and the live sandbox queue, guest isolation, and the public QR handoff. The `/data` volume preserved a confirmed case across redeployment and the TMS recorded one booking. The hosting credentials and sandbox keys are kept outside Git.
+
 Use one Node.js 22 server with persistent disk for the current Docker package. Serve the public origin over HTTPS. The hosting platform must keep the process and its reminder and polling jobs running between visits. Mount persistent storage at `/data` so restarts keep conversation history, operation keys and the local data key. Verify disk permissions for the container user. Use one replica while write coordination is process-local.
 
 ## Isolated practice preview
@@ -16,6 +18,8 @@ Open the landing page on port 8080 and try the sample shipment. For two devices,
 ## Railway deployment
 
 The Railway configuration selects the repository Dockerfile and checks `/health`. Create a single service, attach a volume at `/data`, and generate its HTTPS domain. Deploy from a clean checkout of the reviewed commit with `railway up` so local credentials and pilot files stay outside the upload. The Free plan has a monthly usage limit and idle sleep, so check account eligibility, the available allowance and the timer behavior before relying on it for judging. [Railway Free plan](https://docs.railway.com/pricing/free-plan) · [Volume setup](https://docs.railway.com/volumes)
+
+The workspace was on a 30-day, $5-credit trial at deployment on 23 December. Review the allowance and the plan changeover before the trial ends, which may happen before 31 January. No paid upgrade was selected. Test the same public URL and verify the mounted volume after any plan change or redeployment. [Workspace plans](https://railway.com/workspace/plans)
 
 A [Cloudflare Quick Tunnel](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/) can preview the practice flow on another network. It depends on the local process and provides a temporary URL. Use a hosted HTTPS domain for the submission and verify the judge routes there.
 
