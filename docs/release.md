@@ -1,0 +1,43 @@
+# Contest release
+
+Use one Node.js 22 server with persistent disk for the current Docker package. Serve the public origin over HTTPS. The hosting platform must keep the process and its reminder and polling jobs running between visits. Mount persistent storage at `/data` so restarts keep conversation history, operation keys and the local data key. Verify disk permissions for the container user. Use one replica while write coordination is process-local.
+
+## Isolated practice preview
+
+```sh
+docker build -t dellivery-recovery .
+docker volume create dellivery-practice
+docker run --rm --name dellivery-practice -p 127.0.0.1:8080:8080 \
+  -e DEMO_ONLY=true -v dellivery-practice:/data dellivery-recovery
+```
+
+Open the landing page on port 8080 and try the sample shipment. For two devices, open the same reachable HTTPS origin on the laptop and scan its QR code. Keep the practice data volume separate from the evaluator environment.
+
+## Judge-facing release
+
+1. Build the selected commit. Deploy it with a separate persistent volume. Keep tokens in host secrets. Set `ENABLE_EVAL_HOOKS=true` for judging and use `DEMO_ONLY=false` so the evaluator can use its own sandbox key. A default tenant is optional for the two evaluation hooks. Use sample data on public guest paths.
+2. Check `/health`, `/`, `/demo`, and `/ops` with a signed-out session. Open the site on a phone using a different network. Scan and approve a QR invitation, then verify that the laptop and phone share the same sample shipment.
+3. Run `npm run test:sandbox` against a separate test tenant. Repeat the two API calls against the candidate HTTPS origin and check its TMS result independently. Confirm one effective booking after a repeated customer confirmation. Check STOP and late replies.
+4. Restart the candidate, verify the same case and timeline still exist, and test one reminder and escalation over a restart. Keep a record of the submitted commit and the last compatible release. Do not roll back by clearing the operation history.
+5. Confirm hosting costs and availability through the required judging period before publishing. Submit the public repository, live URL, and three-line description only after these checks.
+
+## Pilot limits
+
+- The public interactive demo uses simulated shipments. The evaluation API and the separate sandbox smoke test perform real sandbox writes.
+- Two-way translation currently masks phone numbers and may pass other entered wording to the configured provider. Keep live translation disabled for real customer data until broader PII handling is in place.
+- The alternate Cloudflare and Supabase stack still needs a persistence and scheduler port. The Docker package runs the current implementation.
+- The report measures the guided replay on the supplied set. Independent accuracy, cost per rescue, and hosted availability are separate release evidence.
+
+## Walkthrough rehearsal
+
+- **Wrong reschedule.** Start with what the operator sees and the customer impact. Compare the confirmed date and slot, the operation sent, and the TMS readback. If the TMS shows a different slot, leave the case pending, hold conflicting writes, and escalate with the original evidence. Give the customer a revised time after the team verifies it.
+- **Trade-offs.** Explain why the demo uses isolated sample data, why a verified TMS update gates the success message, and where staff take over. Show the actual lost-response sandbox check, and explain what the scored replay measures.
+- **Week one.** Compare comparable cohorts by brand, failure reason, and language. Track outreach, replies, verified reattempts, time to resolution, escalation, and unexpected writes. Report RTO and delivered reattempt rates once the shipments have final outcomes.
+
+Three-line submission draft, for use after the live release checks pass:
+
+```text
+Dellivery helps customers recover failed COD deliveries through web chat in English, Hindi, Hinglish, and Tamil.
+The agent confirms changes, writes them to the TMS, and shares shipment history with operations.
+The submission includes a two-device QR demo, a supplied-set evaluation report, and a live sandbox check for a lost booking response.
+```

@@ -71,8 +71,9 @@ try {
   const proposed = await post(route, { text: `Please deliver ${date} in the morning` });
   assert.match(proposed.messages[0].text, /Please confirm/);
   const confirmations = await Promise.all([post(route, { text: 'Yes, correct' }), post(route, { text: 'Yes, correct' })]);
-  assert.equal(confirmations.flatMap(result => result.messages).length, 1);
-  assert.match(confirmations[0].messages[0].text, /transport system confirmed/);
+  const replies = confirmations.flatMap(result => result.messages);
+  assert.equal(replies.length, 1);
+  assert.match(replies[0].text, /transport system confirmed/);
   const after = await tms.shipment(key, awb);
   assert.equal(after.next_attempt.date, date);
   assert.equal(after.next_attempt.slot, 'morning');

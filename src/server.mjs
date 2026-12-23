@@ -127,25 +127,7 @@ export function makeServer({ store = new Store(process.env.LOCAL_DATA_DIR || '.l
       if (locks.has(id) || (!operation && status !== 'open')) continue;
       void locked(id, async () => {
         const c = store.get(id);
-        if (c.operation) {
-          await agentFor(c).advance(c);
-          store.save(c);
-          return;
-        }
-        if (c.status !== 'open' || c.owner) return;
-        const time = agent.now();
-        const lastCustomer = c.messages.findLast(message => message.role === 'customer');
-        const elapsed = time - Date.parse(lastCustomer?.at || c.createdAt);
-        if (!lastCustomer && !c.reminded && elapsed >= 15 * 60000) {
-          c.reminded = true;
-          c.messages.push({ role: 'agent', text: languages[c.language].remind, at: time.toISOString() });
-          c.events.push({ type: 'reminder', at: time.toISOString() });
-        }
-        if (elapsed >= 30 * 60000) {
-          c.status = 'escalated';
-          c.escalation = 'silent';
-          c.events.push({ type: 'escalated', at: time.toISOString() });
-        }
+        await agentFor(c).tick(c);
         store.save(c);
       }).catch(() => { console.error('Background conversation update failed'); });
     }

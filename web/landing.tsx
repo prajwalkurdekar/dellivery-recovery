@@ -1,6 +1,8 @@
 import './landing.css';
+import evaluation from '../eval/results.json';
 
 const repository = 'https://github.com/prajwalkurdekar/dellivery-recovery';
+const languageNames: Record<string, string> = { en: 'English', hinglish: 'Hinglish', hi: 'Hindi', ta: 'Tamil' };
 
 export function Landing() {
   return <div className="landing">
@@ -66,12 +68,20 @@ export function Landing() {
         <div className="landing-section-title"><p className="landing-kicker">TEST EVIDENCE</p><h2 id="proof-title">See what has been verified.</h2><p>Sample shipments demonstrate the workflow. They do not measure actual delivery recovery.</p></div>
         <details>
           <summary>Evaluation and verification</summary>
+          <p><strong>{evaluation.correct}/{evaluation.total} correct</strong> on the supplied conversation replay with the guided agent and simulated transport.</p>
+          <table className="landing-evaluation-table">
+            <caption>Replay results by language</caption>
+            <thead><tr><th scope="col">Language</th><th scope="col">Correct</th><th scope="col">Cases</th></tr></thead>
+            <tbody>{Object.entries(evaluation.byLanguage).map(([language, group]) =>
+              <tr key={language}><th scope="row">{languageNames[language]}</th><td>{group.correct}</td><td>{group.total}</td></tr>)}</tbody>
+          </table>
           <ul>
             <li><strong>Transport write-back.</strong> The sandbox smoke test verified one booking after a lost write response and repeated confirmation.</li>
-            <li><strong>Conversation accuracy.</strong> The scored replay of the 300 supplied conversations is pending.</li>
+            <li><strong>STOP.</strong> {evaluation.stopPassed}/{evaluation.byOutcome.opt_out.total} opt-out cases passed in the replay.</li>
             <li><strong>Cost per rescue.</strong> Pending verified delivery outcomes and measured costs.</li>
           </ul>
-          <a href={repository + '#verify'}>Read the verification instructions on GitHub ↗</a>
+          <p className="landing-evaluation-note">The supplied conversations informed fixes. The repository records the test conditions and limitations.</p>
+          <a href={repository + '/blob/main/docs/evaluation.md'}>Read the evaluation report on GitHub ↗</a>
         </details>
       </section>
     </main>

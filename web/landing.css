@@ -67,6 +67,10 @@
 .landing-proof summary { cursor: pointer; min-height: 46px; padding-block: 12px; font-weight: 700; }
 .landing-proof ul { margin-top: 0; padding-left: 20px; }
 .landing-proof li { margin-bottom: 7px; }
+.landing-evaluation-table { width: min(100%, 450px); border-collapse: collapse; margin-bottom: 14px; }
+.landing-evaluation-table caption { text-align: left; font-weight: 650; margin-bottom: 4px; }
+.landing-evaluation-table th, .landing-evaluation-table td { border-bottom: 1px solid var(--border); padding: 5px 7px; text-align: left; }
+.landing-evaluation-note { color: #4c6455; font-size: 14px; }
 .landing-footer { background: #e7ede1; border-top: 1px solid var(--border); padding-block: 26px; }
 .landing-footer > div { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 11px; }
 .landing-footer p { margin: 0; color: #4c6455; }

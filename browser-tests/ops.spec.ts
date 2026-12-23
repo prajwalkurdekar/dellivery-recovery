@@ -72,12 +72,12 @@ for (const viewport of [{ width: 1280, height: 640 }, { width: 360, height: 405 
       for (let index = 1; index <= 12; index++) {
         const response = await request.post('/api/customer/conversation', {
           headers: { Authorization: 'Bearer ' + token },
-          data: { text: `Customer follow-up ${index}. Could you check whether delivery is scheduled for this afternoon?`, message_id: crypto.randomUUID() }
+          data: { text: `தொடர் செய்தி ${index}. இன்று மதியம் டெலிவரி வருமா?`, message_id: crypto.randomUUID() }
         });
         expect(response.ok()).toBeTruthy();
       }
       const thread = page.getByRole('log', { name: 'Shipment conversation' });
-      await expect(thread).toContainText('Customer follow-up 12.');
+      await expect(thread).toContainText('தொடர் செய்தி 12.');
       await page.setViewportSize(viewport);
       const scrollable = await thread.evaluate(el => el.clientHeight > 0 && el.scrollHeight > el.clientHeight);
       expect(scrollable).toBe(true);

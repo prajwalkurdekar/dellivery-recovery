@@ -11,7 +11,8 @@ for (const width of [320, 390, 1280]) {
     const asset = await page.request.get('/demo-hero.webp');
     expect(asset.headers()['content-type']).toBe('image/webp');
     await page.getByText('Evaluation and verification', { exact: true }).click();
-    await expect(page.getByText(/scored replay of the 300 supplied conversations is pending/i)).toBeVisible();
+    await expect(page.getByRole('table', { name: 'Replay results by language' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Read the evaluation report on GitHub' })).toBeVisible();
     await page.getByRole('link', { name: 'Try the live demo' }).click();
     await expect(page.getByRole('log')).toContainText('Your delivery attempt was unsuccessful');
     await page.getByLabel('Delivery scenario').selectOption('cash');

@@ -1,0 +1,65 @@
+{
+  "version": "deee454dc0c4",
+  "ranAt": "2026-12-23T09:15:22.285Z",
+  "mode": "Guided agent, simulated transport, fixed IST clock",
+  "correct": 300,
+  "total": 300,
+  "byLanguage": {
+    "en": {
+      "correct": 94,
+      "total": 94
+    },
+    "hinglish": {
+      "correct": 88,
+      "total": 88
+    },
+    "hi": {
+      "correct": 69,
+      "total": 69
+    },
+    "ta": {
+      "correct": 49,
+      "total": 49
+    }
+  },
+  "byOutcome": {
+    "address_update": {
+      "correct": 55,
+      "total": 55
+    },
+    "reattempt": {
+      "correct": 97,
+      "total": 97
+    },
+    "no_reply": {
+      "correct": 21,
+      "total": 21
+    },
+    "rto": {
+      "correct": 26,
+      "total": 26
+    },
+    "opt_out": {
+      "correct": 15,
+      "total": 15
+    },
+    "close_politely": {
+      "correct": 20,
+      "total": 20
+    },
+    "prepaid": {
+      "correct": 31,
+      "total": 31
+    },
+    "redirect": {
+      "correct": 18,
+      "total": 18
+    },
+    "no_promise": {
+      "correct": 17,
+      "total": 17
+    }
+  },
+  "duplicates": 0,
+  "stopPassed": 15
+}

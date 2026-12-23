@@ -21,3 +21,13 @@ jobs:
       - run: npm run build
       - run: npx playwright install --with-deps chromium
       - run: npm run test:browser
+  container-smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build --tag dellivery-recovery .
+      - run: docker run --detach --name dellivery-preview --publish 127.0.0.1:8080:8080 --env DEMO_ONLY=true dellivery-recovery
+      - run: |
+          curl --retry 8 --retry-connrefused --fail http://127.0.0.1:8080/health
+          curl --fail http://127.0.0.1:8080/ | grep -F Dellivery
+          curl --fail http://127.0.0.1:8080/api/demo/conversations +            --header 'Content-Type: application/json' +            --data '{"scenario":"reschedule","language":"ta"}' | grep -F conversation_id

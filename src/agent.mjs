@@ -5,10 +5,13 @@ import { tryInterpret } from './provider.mjs';
 
 const confirm = /^(?:yes|correct|confirm|confirmed|ok(?:ay)?|sure|haan|haa|ha|sahi|theek|thik|हाँ|हां|जी|बिल्कुल|सही|ठीक|ஆமாம்|ஆம்|ஆமா|சரி|aamam|amaam|aama|seri|sari)(?:[\s,.!।]+(?:yes|correct|confirmed|confirm|please|go ahead|haan|haa|sahi|hai|theek|thik|kar do|kar dijiye|हाँ|हां|बिल्कुल|ठीक|है|सही|जी|कर दीजिए|भेज दीजिए|ஆம்|ஆமாம்|சரி|தான்|செய்யுங்கள்|அனுப்புங்கள்|அனுப்புங்க|seri|sari|anuppunga|anupunga|do it|please do))*[\s,.!।]*$/iu;
 const greeting = /^(?:hi|hello|hey|namaste|namaskar|नमस्ते|नमस्कार|வணக்கம்|vanakkam)[\s.!।]*$/iu;
-const stop = /^(?:stop|unsubscribe|opt[ -]?out|बंद करो|संदेश बंद करें|நிறுத்து)[\s.!।]*$/iu;
-const refund = /\b(?:refund|discount|free delivery)\b|रिफंड|छूट|தள்ளுபடி|பணத்திருப்ப/u;
-const abusive = /\b(?:fuck\w*|idiots?|stupid|bastard|asshole|shut up|chutiya|pagal ho)\b|बेवकूफ|तुम लोग बेकार|முட்டாள்|நீங்கள் பயனற்றவர்கள்/iu;
-const returnRequest = /\b(?:return it|return to seller|cancel|refuse|never ordered|didn.t order|did not order|not my order|nahi (?:chahiye|order)|order nahi|wapas|waapas|vendam|venaam|thiruppi)\b|वापस|नहीं चाहिए|नहीं मंगाया|திருப்பி|வேண்டாம்|ரத்து செய்யுங்கள்|ஆர்டர் செய்யவில்லை/iu;
+const stop = /^(?:stop(?:[\s,]+(?:messaging(?: me)?|texting(?: me)?|sending (?:me )?messages|bhejna band karo))?|unsubscribe|opt[ -]?out|बंद करो|संदेश बंद करें|நிறுத்து)[\s.!।]*$/iu;
+const refund = /\b(?:refund|discount|free delivery|chhoot|chhut)\b|रिफंड|छूट|தள்ளுபடி|பணத்திருப்ப/iu;
+const abusive = /\b(?:fuck\w*|idiots?|stupid|bastard|asshole|shut up|chutiya|pagal ho|go to hell|dimaag mat khao)\b|बेवकूफ|तुम लोग बेकार|முட்டாள்|நீங்கள் பயனற்றவர்கள்/iu;
+const returnRequest = /\b(?:return it|return to seller|cancel|refuse|never ordered|didn.t order|did not order|not my order|nahi (?:chahiye|order)|order nahi|wapas|waapas|vendam|venaam|thiruppi)\b|वापस|नहीं चाहिए|नहीं मंगाया|ऑर्डर नहीं किया|रद्द कीजिए|रद्द करें|திருப்பி|வேண்டாம்|ரத்து செய்யுங்கள்|ஆர்டர் செய்யவில்லை/iu;
+const rejectsReturn = /\b(?:don.t|do not|never|no need to|not to)\s+(?:want to\s+)?(?:cancel|return)\b|\bcancel mat\b|रद्द मत|रद्द न करें|திருப்ப வேண்டாம்|ரத்து செய்ய வேண்டாம்/iu;
+const offTopic = /\b(?:cricket|score|match|football|weather)\b|क्रिकेट|मैच|स्कोर|மேட்ச்|கிரிக்கெட்/iu;
+const deliveryTopic = /\b(?:deliver\w*|parcel|address|courier|rebook|reschedule|slot|shipment|pin ?code)\b|डिलीवरी|कूरियर|पता|பார்சல்|டெலிவரி|முகவரி/iu;
 const prepaid = /\b(?:prepaid|pay online|upi|payment link|online (?:la )?(?:pay|payment))\b|प्रीपेड|ऑनलाइन|முன்பணம்|ஆன்லைன்|ஆன்லைனில்/iu;
 const rejectsPrepaid = /\b(?:no prepaid|no online payment|don.t (?:want prepaid|want to pay online)|prepaid nahi)\b|प्रीपेड नहीं|முன்பணம் வேண்டாம்/iu;
 const slots = {
@@ -57,15 +60,22 @@ function label(c, { type, body }) {
 }
 
 function addressFrom(text, city, existing = {}) {
-  const pincode = text.match(/\b\d{6}\b/u)?.[0] || existing.pincode;
-  const pieces = text
-    .replace(/^.*?(?:it is|new address(?: is)?|correct address(?: is)?|address[: ]+|galat hai[.!:]?|सही पता[: ]*|முகவரி[: ]*)\s*/iu, '')
-    .replace(/(?:pincode|pin code|pin|पिनकोड|பின்கோடு|அஞ்சல் குறியீடு)?\s*[:=-]?\s*\b\d{6}\b.*$/iu, '')
+  const pinLabel = /(?:\b(?:pin(?:\s*code)?|postal code)\b|पिनकोड|पिन कोड|பின்கோடு|அஞ்சல் குறியீடு)\s*[:=-]?\s*(\d{4,8})(?!\d)/iu;
+  const standalonePin = /(?:^|,?\s)\b(\d{5,7})\b(?=\s*(?:[,.!।]|$|hai\b|है|ஆகும்))/iu;
+  const postal = text.match(pinLabel) || text.match(standalonePin);
+  const pincode = postal?.[1] || existing.pincode;
+  const beforePin = postal ? text.slice(0, postal.index) : text;
+  const streetStart = /(?:^|[.!।:]\s*)(?:(?:it is|(?:the |new |correct |full )?address(?: is)?|सही पता|முகவரி)[:\s]*)?(?=(?:(?:flat|house|plot|unit|door|floor|block|sector|no\.?)\s+|[a-z]{1,3}-)\d|\d{1,5}\s+\p{L})/iu;
+  const structure = streetStart.exec(beforePin);
+  const rawAddress = structure ? beforePin.slice(structure.index + structure[0].length)
+    : beforePin.replace(/^(?:new address|correct address|address|सही पता|முகவரி)\s*:\s*/iu, '');
+  const pieces = rawAddress
     .replace(/[,.\s]+$/u, '')
     .split(/,\s*|\n/u);
   const landmarkIndex = pieces.findIndex(piece => /\b(?:near|landmark|opposite|beside|ke paas)\b|पास|नज़दीक|அருகில்/iu.test(piece));
   const landmark = landmarkIndex >= 0 ? pieces.splice(landmarkIndex, 1)[0]
-    .replace(/^(?:near|landmark|opposite|beside|\s)+/iu, '').replace(/\s+ke paas.*$/iu, '').trim() : existing.landmark;
+    .replace(/^\s*(?:near|landmark|opposite|beside|नज़दीक|அருகில்)[:\s]+/iu, '')
+    .replace(/\s+(?:ke paas|के पास|पास में|அருகில்)\s*$/iu, '').trim() : existing.landmark;
   const street = pieces.filter(piece => piece.trim() && piece.trim().toLowerCase() !== city?.toLowerCase()).join(', ').trim();
   const line1 = street.length > 8 && /\b(?:flat|sector|street|road|lane|plot|floor|house|apartment|block|building|no\.)|\d{1,4}|मार्ग|फ्लैट|தெரு|வீடு/iu.test(street)
     ? street : existing.line1;
@@ -142,6 +152,27 @@ export class Agent {
     }
   }
 
+  async tick(c) {
+    if (c.operation) {
+      await this.advance(c);
+      return;
+    }
+    if (c.status !== 'open' || c.owner) return;
+    const time = this.now();
+    const lastCustomer = c.messages.findLast(message => message.role === 'customer');
+    const elapsed = time - Date.parse(lastCustomer?.at || c.createdAt);
+    if (!lastCustomer && !c.reminded && elapsed >= 15 * 60000) {
+      c.reminded = true;
+      reply(c, languages[c.language].remind, time);
+      c.events.push({ type: 'reminder', at: time.toISOString() });
+    }
+    if (elapsed >= 30 * 60000) {
+      c.status = 'escalated';
+      c.escalation = 'silent';
+      c.events.push({ type: 'escalated', at: time.toISOString() });
+    }
+  }
+
   async turn(c, rawText) {
     const now = this.now();
     if (c.status === 'opted_out' || (c.owner && c.status === 'resolved')) return [];
@@ -185,6 +216,7 @@ export class Agent {
       return reply(c, l.bye, now);
     }
     if (refund.test(text)) return reply(c, l.noPromise, now);
+    if (offTopic.test(text) && !deliveryTopic.test(text)) return reply(c, opening(c.reason, c.language), now);
     if (greeting.test(text) && !c.proposal) return reply(c, opening(c.reason, c.language), now);
     if (c.proposal && confirm.test(text)) {
       if (c.proposal.type === 'reattempt' && !eligible(c.proposal.body.date, now)) {
@@ -199,9 +231,10 @@ export class Agent {
     c.proposal = null;
     let proposal;
     const parsed = schedule(text, now);
+    const wantsReturn = returnRequest.test(text) && !rejectsReturn.test(text);
     let intent;
     if (this.providers.length && !parsed.date && !parsed.slot && !confirm.test(text)
-      && !returnRequest.test(text) && !prepaid.test(text) && !/\b\d{6}\b/u.test(text)
+      && !wantsReturn && !prepaid.test(text) && !/\b\d{6}\b/u.test(text)
       && (c.modelCalls || 0) < 8) {
       for (const provider of this.providers) {
         if ((c.modelCalls || 0) >= 8) break;
@@ -224,13 +257,13 @@ export class Agent {
       c.status = 'escalated';
       return reply(c, l.human, now);
     }
-    if ((parsed.date || parsed.slot) && !returnRequest.test(text)) {
+    if ((parsed.date || parsed.slot) && !wantsReturn) {
       const date = parsed.date || c.schedule?.date || (previous?.type === 'reattempt' ? previous.body.date : undefined);
       const slot = parsed.slot || c.schedule?.slot || (previous?.type === 'reattempt' ? previous.body.slot : undefined);
       c.schedule = { date, slot };
       if (!eligible(date, now) || !slot) return reply(c, l.choose, now);
       proposal = { type: 'reattempt', body: { date, slot, note: 'Customer confirmed in delivery chat' } };
-    } else if (returnRequest.test(text)) {
+    } else if (wantsReturn) {
       if (c.reason !== 'CUSTOMER_REFUSED' && !/\b(?:return|cancel|wapas)\b|वापस|திருப்பி/iu.test(text)) {
         c.status = 'closed';
         return reply(c, l.bye, now);
@@ -241,6 +274,7 @@ export class Agent {
     } else if (/\b\d{6}\b/u.test(text) || c.reason === 'ADDRESS_ISSUE' || intent === 'address') {
       const body = addressFrom(text, c.city, c.addressDraft);
       c.addressDraft = body;
+      if (body.pincode && !/^\d{6}$/u.test(body.pincode)) return reply(c, l.invalidPin, now);
       if (body.pincode && body.line1 && body.city) {
         let coverage;
         try {

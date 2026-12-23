@@ -41,6 +41,8 @@ Use a sandbox tenant. The service stores its development state under the ignored
 
 - Run `npm test` for local tests.
 - Run `npx playwright install chromium`, `npm run build` and `npm run test:browser` for phone-sized and desktop browser tests.
+- Run `npm run eval -- <path to sample_conversations.jsonl>` for the 300-case supplied replay. See the [published results and limitations](docs/evaluation.md).
 - Run `npm run test:sandbox` with `TMS_SANDBOX_KEY` in the environment, or in a local ignored `.tms-local-key` file. This creates a fresh test shipment and changes its delivery slot. The check drops one successful write response and verifies exactly one booking in the sandbox history.
+- Run `npm run test:sandbox:languages` for the two independent live checks covering Tamil pincode correction and Hindi slot changes. It uses the same sandbox key and creates two fresh synthetic shipments.
 
-See the [discovery note](docs/discovery.md) for the operational workflow, pilot goals and scope. This milestone uses SQLite and a single server process. The Cloudflare and Supabase deployment and live model evaluation remain upcoming work.
+See the [discovery note](docs/discovery.md) for the operational workflow and the [release runbook](docs/release.md) for public-host requirements and submission checks.
