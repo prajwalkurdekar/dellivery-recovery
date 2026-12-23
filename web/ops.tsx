@@ -74,10 +74,24 @@ export function Ops() {
   const replyAttempt = useRef<{ caseId: string; text: string; id: string } | null>(null);
   const feed = useRef<HTMLDivElement>(null);
   const renderedMessageCount = useRef('');
+  const followLatest = useRef(true);
   const draft = drafts[selected] || '';
   const connection = useRef(0);
 
   const queuePath = '/queue?' + new URLSearchParams({ status, language, q: search, page: String(page) });
+
+  useEffect(() => {
+    const viewport = window.visualViewport;
+    if (!viewport) return;
+    const resize = () => {
+      if (Math.abs(viewport.scale - 1) < .01) {
+        document.documentElement.style.setProperty('--ops-viewport', `${viewport.height}px`);
+      }
+    };
+    resize();
+    viewport.addEventListener('resize', resize);
+    return () => viewport.removeEventListener('resize', resize);
+  }, []);
 
   useEffect(() => {
     if (!token) return;
@@ -114,11 +128,27 @@ export function Ops() {
   }, [token, selected]);
 
   useEffect(() => {
-    if (!feed.current || !record) return;
+    if (!feed.current || !record) {
+      renderedMessageCount.current = '';
+      return;
+    }
     const key = record.id + ':' + record.messages.length + ':' + panel;
-    if (renderedMessageCount.current !== key) feed.current.scrollTop = feed.current.scrollHeight;
+    if (renderedMessageCount.current !== key) {
+      followLatest.current = true;
+      feed.current.scrollTop = feed.current.scrollHeight;
+    }
     renderedMessageCount.current = key;
   }, [record, panel]);
+
+  useEffect(() => {
+    const thread = feed.current;
+    if (!thread) return;
+    const observer = new ResizeObserver(() => {
+      if (followLatest.current) thread.scrollTop = thread.scrollHeight;
+    });
+    observer.observe(thread);
+    return () => observer.disconnect();
+  }, [record?.id, panel]);
 
   async function connect(guest: boolean) {
     setBusy(true);
@@ -164,13 +194,20 @@ export function Ops() {
     }
   }
 
+  function applyCaseUpdate(value: CaseDetail) {
+    setRecord(previous => ({
+      ...value,
+      customerPath: value.customerPath || (previous?.id === value.id ? previous.customerPath : undefined)
+    }));
+  }
+
   function send(text: string, target?: string) {
     if (!text.trim()) return;
     const previous = replyAttempt.current;
     const id = previous?.caseId === selected && previous.text === text ? previous.id : crypto.randomUUID();
     replyAttempt.current = { caseId: selected, text, id };
     void perform<CaseDetail>('reply', { text, message_id: id, target }, value => {
-      setRecord(value);
+      applyCaseUpdate(value);
       setDrafts(items => ({ ...items, [selected]: '' }));
       setPreview(null);
       replyAttempt.current = null;
@@ -190,7 +227,7 @@ export function Ops() {
   const activePreview = preview?.id === selected && preview.sourceText === draft ? preview.value : null;
   const visibleTimeline = record?.timeline.filter(event => full || !event.type.startsWith('message_'));
 
-  return <div className="ops-shell">
+  return <div className={`ops-shell ${token ? 'has-workspace' : ''} ${selected ? 'has-case' : ''}`}>
     <header className="ops-top">
       <a className="ops-brand" href="/"><span aria-hidden="true">D</span>Dellivery <small>Operations</small></a>
       {token && <div className="ops-session">
@@ -217,10 +254,11 @@ export function Ops() {
         <button className="op-primary" disabled={busy}>Sign in</button>
       </form>}
       {error && <p role="alert" className="ops-error">{error}</p>}
-    </main> : <main className="ops-main">
-      <div className={`ops-overview ${selected ? 'has-selection' : ''}`}>
+    </main> : <main className={`ops-main ${selected ? 'has-selection' : ''}`}>
+      <div className="ops-sidebar">
+      <div className="ops-overview">
         <div className="ops-heading"><div><p className="eyebrow">NON-DELIVERY REPORTS</p><h1>Shipment queue</h1></div>
-          <small><span className="live-indicator" />{queue ? 'Refreshes automatically' : 'Connecting'}</small>
+          <small title="The queue refreshes automatically"><span className="live-indicator" />{queue ? 'Live' : 'Connecting'}</small>
         </div>
         <div className="ops-metrics" aria-label="Shipment metrics">
           <div><span>Contacted</span><strong>{metrics?.contacted ?? '—'}</strong></div>
@@ -229,8 +267,7 @@ export function Ops() {
           <div><span>Median resolution</span><strong>{metrics?.medianMinutes == null ? '—' : `${metrics.medianMinutes} min`}</strong></div>
         </div>
       </div>
-      {error && <p role="alert" className="ops-error">{error}</p>}
-      <div className={`ops-grid ${selected ? 'has-selection' : ''}`}>
+      {error && !selected && <p role="alert" className="ops-error">{error}</p>}
         <section className="ops-queue" aria-label="Shipment queue">
           <div className="ops-filters">
             <input type="search" aria-label="Search shipments" placeholder="Search AWB or brand" value={search} onChange={e => { setSearch(e.target.value); setPage(1); }} />
@@ -257,12 +294,17 @@ export function Ops() {
             <button type="button" disabled={queue.page >= queue.pageCount} onClick={() => setPage(queue.page + 1)}>Next</button>
           </nav>}
         </section>
+      </div>
         <section className="ops-detail" aria-label="Shipment details">
           {selected && <button className="ops-back" onClick={() => selectCase('')} type="button">← Shipment queue</button>}
-          {!record ? <div className="op-empty">{selected ? 'Loading shipment…' : 'Select a shipment to see its conversation and timeline.'}</div> : <>
+          {!record ? <div className="op-empty" role={error && selected ? 'alert' : undefined}>{error && selected ? error : selected ? 'Loading shipment…' : 'Select a shipment to see its conversation and timeline.'}</div> : <>
             <header className="ops-detail-header">
               <div><p>{record.brand} · {langLabels[record.language]}</p><h2>{record.awb}</h2><Badge value={record.status} /></div>
-              {record.customerPath && <a href={record.customerPath} target="_blank" rel="noreferrer">Open sample customer chat ↗</a>}
+              <div className="ops-detail-actions">
+                {record.customerPath && <a href={record.customerPath} target="_blank" rel="noreferrer">Open sample customer chat ↗</a>}
+                {record.mine && !readOnly && <button type="button" disabled={busy || record.pending}
+                  onClick={() => void perform<CaseDetail>('resolve', {}, applyCaseUpdate)}>Resolve case</button>}
+              </div>
             </header>
             <div className="ops-tabs" role="group" aria-label="Shipment views">
               <button type="button" aria-pressed={panel === 'conversation'} onClick={() => setPanel('conversation')}>Conversation</button>
@@ -276,7 +318,11 @@ export function Ops() {
                 <span>{[event.actor, event.action, event.date, event.slot].filter(Boolean).join(' · ')}</span>
               </li>)}</ol>
             </div> : <>
-              <div ref={feed} className="ops-thread" role="log" aria-label="Shipment conversation">
+              <div ref={feed} className="ops-thread" role="log" aria-label="Shipment conversation" tabIndex={0}
+                onScroll={event => {
+                  const thread = event.currentTarget;
+                  followLatest.current = thread.scrollHeight - thread.scrollTop - thread.clientHeight < 24;
+                }}>
                 {record.messages.map(message => {
                   const key = record.id + ':' + message.index;
                   return <article key={message.index} className={`op-message op-${message.role}`}>
@@ -293,37 +339,43 @@ export function Ops() {
                 })}
               </div>
               <div className="ops-composer">
-                {notice && <p role="status">{notice}</p>}
+                {error && <p role="alert" className="ops-error">{error}</p>}
+                {notice && !activePreview && <p role="status" className="ops-composer-notice">{notice}</p>}
                 {readOnly ? <p>This case is read-only.</p> : !record.mine ? <div className="op-takeover">
                   <p>{record.owner ? `${record.owner} owns this conversation.` : 'Take ownership to pause the assistant and reply directly.'}</p>
                   {!record.owner && <button type="button" className="op-primary" disabled={busy}
-                    onClick={() => void perform<CaseDetail>('takeover', {}, value => { setRecord(value); setNotice('You own this conversation. The assistant is paused.'); })}>Take over</button>}
+                    onClick={() => void perform<CaseDetail>('takeover', {}, value => { applyCaseUpdate(value); setNotice('You own this conversation. The assistant is paused.'); })}>Take over</button>}
                 </div> : <>
-                  <div className="op-owner"><p>Assigned to you</p><button type="button" disabled={busy || record.pending}
-                    onClick={() => void perform<CaseDetail>('resolve', {}, setRecord)}>Resolve case</button></div>
-                  <label className="op-draft">Reply to customer
-                    <textarea rows={3} value={draft} maxLength={3000} placeholder="Write a reply or choose a saved phrase" onChange={e => setDrafts(items => ({ ...items, [selected]: e.target.value }))} />
-                  </label>
-                  <select aria-label="Insert a saved reply" value="" onChange={e => { if (e.target.value) setDrafts(items => ({ ...items, [selected]: e.target.value })); }}>
-                    <option value="">Insert a saved reply</option>{queue?.phrases.map(phrase => <option key={phrase}>{phrase}</option>)}
-                  </select>
-                  {activePreview && <div className="op-translation">
-                    <label>{langLabels[activePreview.target]} preview
-                      <textarea rows={3} value={activePreview.text} onChange={e => setPreview({
-                        id: selected, sourceText: draft, value: { ...activePreview, text: e.target.value }
-                      })} /></label>
-                  </div>}
-                  <div className="op-reply-actions">
-                    <button type="button" disabled={busy || !draft.trim()} onClick={translateDraft}>Translate to {langLabels[record.language]}</button>
-                    <button className="op-primary" type="button" disabled={busy || !(activePreview?.text || draft).trim()}
-                      onClick={() => send(activePreview?.text || draft, activePreview?.target)}>{activePreview ? 'Send translation' : 'Send reply'}</button>
+                  <div className="op-composer-heading">
+                    <label htmlFor={activePreview ? 'ops-translation-preview' : 'ops-reply-draft'}>
+                      {activePreview ? `${langLabels[activePreview.target]} preview` : 'Reply to customer'}
+                    </label>
+                    <span>Assigned to you</span>
+                  </div>
+                  {activePreview
+                    ? <textarea id="ops-translation-preview" rows={2} maxLength={3000} value={activePreview.text} onChange={e => setPreview({
+                      id: selected, sourceText: draft, value: { ...activePreview, text: e.target.value }
+                    })} />
+                    : <textarea id="ops-reply-draft" rows={2} value={draft} maxLength={3000} placeholder="Write a reply" onChange={e => setDrafts(items => ({ ...items, [selected]: e.target.value }))} />}
+                  <div className="op-composer-toolbar">
+                    {activePreview
+                      ? <button type="button" disabled={busy} onClick={() => setPreview(null)}>Edit original</button>
+                      : <select aria-label="Insert a saved reply" value="" onChange={e => { if (e.target.value) setDrafts(items => ({ ...items, [selected]: e.target.value })); }}>
+                        <option value="">Insert a saved reply</option>{queue?.phrases.map(phrase => <option key={phrase}>{phrase}</option>)}
+                      </select>}
+                    <div className="op-reply-actions">
+                      {!activePreview && <button type="button" disabled={busy || !draft.trim()} onClick={translateDraft}>Translate to {langLabels[record.language]}</button>}
+                      <button className="op-primary" type="button" disabled={busy || !(activePreview ? activePreview.text : draft).trim()}
+                        onClick={() => send(activePreview ? activePreview.text : draft, activePreview?.target)}>
+                        {activePreview ? 'Send translation' : 'Send reply'} <span aria-hidden="true">↗</span>
+                      </button>
+                    </div>
                   </div>
                 </>}
               </div>
             </>}
           </>}
         </section>
-      </div>
     </main>}
   </div>;
 }

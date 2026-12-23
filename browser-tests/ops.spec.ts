@@ -46,3 +46,45 @@ for (const width of [320, 390, 1280]) {
     });
   });
 }
+
+for (const viewport of [{ width: 1280, height: 640 }, { width: 360, height: 405 }]) {
+  test.describe(`pinned composer at ${viewport.width}×${viewport.height}`, () => {
+    test.use({ viewport, hasTouch: viewport.width < 720 });
+    test('keeps both send actions visible while a long thread scrolls', async ({ page, request }) => {
+      await page.setViewportSize({ width: viewport.width, height: Math.max(600, viewport.height) });
+      await page.goto('/ops');
+      await page.getByRole('button', { name: 'Open guest dashboard' }).click();
+      await page.getByRole('button', { name: /DLV-24081/ }).click();
+      const customerPath = await page.getByRole('link', { name: /Open sample customer chat/ }).getAttribute('href');
+      const token = customerPath?.split('#')[1];
+      expect(token).toBeTruthy();
+      await page.getByRole('button', { name: 'Take over' }).click();
+      await expect(page.getByText('Assigned to you')).toBeVisible();
+      for (let index = 1; index <= 12; index++) {
+        const response = await request.post('/api/customer/conversation', {
+          headers: { Authorization: 'Bearer ' + token },
+          data: { text: `Customer follow-up ${index}. Could you check whether delivery is scheduled for this afternoon?`, message_id: crypto.randomUUID() }
+        });
+        expect(response.ok()).toBeTruthy();
+      }
+      const thread = page.getByRole('log', { name: 'Shipment conversation' });
+      await expect(thread).toContainText('Customer follow-up 12.');
+      await page.setViewportSize(viewport);
+      const scrollable = await thread.evaluate(el => el.clientHeight > 0 && el.scrollHeight > el.clientHeight);
+      expect(scrollable).toBe(true);
+      await thread.evaluate(el => { el.scrollTop = 0; });
+      const sendReply = page.getByRole('button', { name: 'Send reply' });
+      await expect(sendReply).toBeInViewport({ ratio: 1 });
+      await page.getByLabel('Insert a saved reply').selectOption({ label: 'I’m reviewing your delivery request.' });
+      await page.getByRole('button', { name: 'Translate to Tamil' }).click();
+      const translation = page.getByLabel('Tamil preview');
+      const sendTranslation = page.getByRole('button', { name: 'Send translation' });
+      await expect(translation).toBeInViewport({ ratio: 1 });
+      await expect(sendTranslation).toBeInViewport({ ratio: 1 });
+      await sendTranslation.click();
+      await expect(thread).toContainText('உங்கள் டெலிவரி கோரிக்கையைச் சரிபார்க்கிறேன்.');
+      await expect(sendReply).toBeInViewport({ ratio: 1 });
+      expect(await page.evaluate(() => document.scrollingElement?.scrollTop)).toBe(0);
+    });
+  });
+}
