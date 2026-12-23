@@ -55,13 +55,14 @@
 .op-badge.op-escalated, .op-badge.op-pending { color: #744b19; background: #f8edd8; }
 .op-badge.op-resolved, .op-badge.op-human { color: #285432; background: #e2f1dc; }
 .op-empty { color: #526359; padding: 22px; }
-.ops-detail-header { flex: none; display: flex; justify-content: space-between; gap: 12px; align-items: start; padding: 12px 16px 10px; }
-.ops-detail-header p { color: #526359; margin: 0 0 4px; font-size: 13px; }
-.ops-detail-header h2 { margin: 0 0 5px; font-size: 22px; overflow-wrap: anywhere; }
+.ops-detail-header { flex: none; display: flex; justify-content: space-between; gap: 8px 12px; align-items: center; padding: 7px 15px 5px; }
+.ops-detail-header p { color: #526359; margin: 0 0 2px; font-size: 12px; }
+.ops-detail-header h2 { margin: 0; font-size: 21px; line-height: 1.18; overflow-wrap: anywhere; }
 .ops-shipment-heading { min-width: 0; }
+.ops-shipment-title { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 8px; }
 .ops-detail-header a { color: #285e43; font-size: 13px; padding: 10px 0; }
 .ops-detail-actions { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 2px 10px; }
-.ops-tabs { flex: none; display: flex; gap: 7px; padding: 0 15px 8px; border-bottom: 1px solid #dbe6db; }
+.ops-tabs { flex: none; display: flex; gap: 6px; padding: 0 15px 5px; border-bottom: 1px solid #dbe6db; }
 .ops-tabs button[aria-pressed=true]:not(.op-primary):not(.ops-row) { background: #ddecdd; }
 .ops-thread { flex: 1; display: flex; flex-direction: column; gap: 8px; min-height: 0; overflow: auto; background: #f1f5ed; padding: 12px 15px; overscroll-behavior: contain; }
 .op-message { width: fit-content; max-width: 93%; min-width: min(165px, 80%); border-radius: 10px; padding: 9px 11px; border: 1px solid #dce6da; background: #fff; overflow-wrap: anywhere; }
@@ -113,7 +114,7 @@
   .ops-detail-actions { flex: none; }
   .ops-desktop-sample, .ops-resolve span { display: none; }
   .ops-detail-actions:not(:has(.ops-resolve)) { display: none; }
-  .ops-shell .ops-resolve:not(.op-primary):not(.ops-row) { font-size: 13px; padding: 6px 8px; }
+  .ops-shell .ops-resolve:not(.op-primary):not(.ops-row) { min-width: 80px; min-height: 48px; font-size: 14px; padding: 7px 12px; }
   .ops-mobile-sample { display: inline-flex; align-items: center; min-height: 44px; color: #285e43; font-size: 13px; }
   .ops-tabs { padding: 0 8px 4px; gap: 4px; }
   .ops-tabs button:not(.op-primary):not(.ops-row) { border-color: transparent; background: transparent; font-size: 13px; }

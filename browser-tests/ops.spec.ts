@@ -114,6 +114,9 @@ test('mobile case header uses one row for identity and gives the conversation ro
   await page.getByRole('button', { name: 'Take over' }).click();
   const resolve = page.getByRole('button', { name: 'Resolve case' });
   await expect(resolve).toBeInViewport({ ratio: 1 });
+  const resolveBox = await resolve.boundingBox();
+  expect(resolveBox?.width).toBeGreaterThanOrEqual(80);
+  expect(resolveBox?.height).toBeGreaterThanOrEqual(48);
   const ownedHeader = await page.locator('.ops-detail-header').boundingBox();
   expect(ownedHeader?.height).toBeLessThan(68);
   await resolve.click();
@@ -125,6 +128,9 @@ test('desktop divider resizes both panes and remembers the chosen width', async 
   await page.goto('/ops');
   await page.getByRole('button', { name: 'Open guest dashboard' }).click();
   await page.getByRole('button', { name: /DLV-24081/ }).click();
+  await expect(page.getByRole('heading', { name: 'DLV-24081' })).toBeVisible();
+  const compactHeader = await page.locator('.ops-detail-header').boundingBox();
+  expect(compactHeader?.height).toBeLessThanOrEqual(65);
   const divider = page.getByRole('separator', { name: 'Resize shipment queue' });
   const sidebar = page.locator('#ops-queue-pane');
   const detail = page.getByRole('region', { name: 'Shipment details' });
