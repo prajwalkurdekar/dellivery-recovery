@@ -1,4 +1,13 @@
 import { expect, test } from '@playwright/test';
+import type { Page } from '@playwright/test';
+
+async function readSampleLink(page: Page, mobile: boolean) {
+  await expect(page.getByRole('heading', { name: 'DLV-24081' })).toBeVisible();
+  if (mobile) await page.getByLabel('Case actions').click();
+  const link = await page.getByRole('link', { name: /Open sample customer chat/ }).getAttribute('href');
+  if (mobile) await page.keyboard.press('Escape');
+  return link;
+}
 
 for (const width of [320, 390, 1280]) {
   test.describe(`${width}px operations`, () => {
@@ -13,7 +22,7 @@ for (const width of [320, 390, 1280]) {
       await expect(page.getByRole('heading', { name: 'DLV-24081' })).toBeVisible();
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
       const caseUrl = page.url();
-      const sample = await page.getByRole('link', { name: /Open sample customer chat/ }).getAttribute('href');
+      const sample = await readSampleLink(page, width < 740);
       expect(sample).toMatch(/^\/chat#/);
       const customer = await context.newPage();
       await customer.goto(sample!);
@@ -55,7 +64,7 @@ for (const viewport of [{ width: 1280, height: 640 }, { width: 360, height: 405 
       await page.goto('/ops');
       await page.getByRole('button', { name: 'Open guest dashboard' }).click();
       await page.getByRole('button', { name: /DLV-24081/ }).click();
-      const customerPath = await page.getByRole('link', { name: /Open sample customer chat/ }).getAttribute('href');
+      const customerPath = await readSampleLink(page, viewport.width < 740);
       const token = customerPath?.split('#')[1];
       expect(token).toBeTruthy();
       await page.getByRole('button', { name: 'Take over' }).click();
@@ -88,3 +97,56 @@ for (const viewport of [{ width: 1280, height: 640 }, { width: 360, height: 405 
     });
   });
 }
+
+test('mobile case header uses one row for identity and gives the conversation room', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 740 });
+  await page.goto('/ops');
+  await page.getByRole('button', { name: 'Open guest dashboard' }).click();
+  await page.getByRole('button', { name: /DLV-24081/ }).click();
+  await expect(page.getByRole('heading', { name: 'DLV-24081' })).toBeVisible();
+  const header = await page.locator('.ops-detail-header').boundingBox();
+  expect(header?.height).toBeLessThan(68);
+  const thread = await page.getByRole('log', { name: 'Shipment conversation' }).boundingBox();
+  expect(thread && header ? thread.y - header.y : Infinity).toBeLessThan(120);
+  await expect(page.getByRole('separator', { name: 'Resize shipment queue' })).toBeHidden();
+  await page.getByLabel('Case actions').click();
+  await expect(page.getByRole('link', { name: /Open sample customer chat/ })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('link', { name: /Open sample customer chat/ })).toBeHidden();
+});
+
+test('desktop divider resizes both panes and remembers the chosen width', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 760 });
+  await page.goto('/ops');
+  await page.getByRole('button', { name: 'Open guest dashboard' }).click();
+  await page.getByRole('button', { name: /DLV-24081/ }).click();
+  const divider = page.getByRole('separator', { name: 'Resize shipment queue' });
+  const sidebar = page.locator('#ops-queue-pane');
+  const detail = page.getByRole('region', { name: 'Shipment details' });
+  const widthOf = async (pane: typeof sidebar) => Math.round((await pane.boundingBox())?.width || 0);
+  const originalQueue = await widthOf(sidebar);
+  const originalChat = await widthOf(detail);
+  const grab = await divider.boundingBox();
+  expect(grab).toBeTruthy();
+  const x = grab!.x + grab!.width / 2;
+  const y = grab!.y + grab!.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + 140, y, { steps: 6 });
+  await page.mouse.up();
+  expect(await widthOf(sidebar)).toBe(originalQueue + 140);
+  expect(await widthOf(detail)).toBe(originalChat - 140);
+  await divider.focus();
+  await page.keyboard.press('ArrowLeft');
+  expect(await widthOf(sidebar)).toBe(originalQueue + 124);
+  await page.reload();
+  await expect(divider).toHaveAttribute('aria-valuenow', String(originalQueue + 124));
+  await divider.focus();
+  await page.keyboard.press('End');
+  expect(await widthOf(detail)).toBeGreaterThanOrEqual(390);
+  await page.keyboard.press('Home');
+  expect(await widthOf(sidebar)).toBe(268);
+  await expect(divider).toHaveAttribute('aria-valuenow', '268');
+  await divider.dblclick();
+  expect(await widthOf(sidebar)).toBe(originalQueue);
+});

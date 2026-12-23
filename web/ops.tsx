@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { FormEvent } from 'react';
+import type { CSSProperties, FormEvent } from 'react';
 import './ops.css';
 
 const statusLabels: Record<string, string> = {
@@ -33,6 +33,10 @@ const time = new Intl.DateTimeFormat('en-IN', { hour: 'numeric', minute: '2-digi
 const dateTime = new Intl.DateTimeFormat('en-IN', {
   day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata'
 });
+const queueWidthKey = 'dellivery.ops.queueWidth';
+const minQueueWidth = 268;
+const defaultQueueWidth = 350;
+const maxQueueWidth = 660;
 
 async function opsRequest<T>(path: string, token = '', body?: object): Promise<T> {
   const response = await fetch('/api/ops' + path, {
@@ -69,6 +73,12 @@ export function Ops() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showLogin, setShowLogin] = useState(false);
+  const [preferredWidth, setPreferredWidth] = useState(() => Number(localStorage.getItem(queueWidthKey)) || defaultQueueWidth);
+  const [availableWidth, setAvailableWidth] = useState(1240);
+  const [resizing, setResizing] = useState(false);
+  const workspace = useRef<HTMLElement>(null);
+  const drag = useRef<{ id: number; startX: number; width: number } | null>(null);
+  const mobileActions = useRef<HTMLDetailsElement>(null);
   const activeAction = useRef(false);
   const revision = useRef(0);
   const replyAttempt = useRef<{ caseId: string; text: string; id: string } | null>(null);
@@ -79,6 +89,42 @@ export function Ops() {
   const connection = useRef(0);
 
   const queuePath = '/queue?' + new URLSearchParams({ status, language, q: search, page: String(page) });
+  const queueMax = Math.max(minQueueWidth, Math.min(maxQueueWidth, Math.floor(availableWidth) - 414));
+  const clampWidth = (width: number) => Math.round(Math.max(minQueueWidth, Math.min(queueMax, width)));
+  const queueWidth = clampWidth(preferredWidth);
+
+  function saveWidth(width: number) {
+    const next = clampWidth(width);
+    setPreferredWidth(next);
+    localStorage.setItem(queueWidthKey, String(next));
+  }
+
+  useEffect(() => {
+    const element = workspace.current;
+    if (!element) return;
+    const observer = new ResizeObserver(([entry]) => setAvailableWidth(entry.contentRect.width));
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [token]);
+
+  useEffect(() => {
+    if (!selected) return;
+    const dismiss = (event: Event) => {
+      const menu = mobileActions.current;
+      if (menu?.open && (event instanceof KeyboardEvent
+        ? event.key === 'Escape'
+        : event.target instanceof Node && !menu.contains(event.target))) {
+        menu.open = false;
+        if (event instanceof KeyboardEvent) menu.querySelector('summary')?.focus();
+      }
+    };
+    document.addEventListener('pointerdown', dismiss);
+    document.addEventListener('keydown', dismiss);
+    return () => {
+      document.removeEventListener('pointerdown', dismiss);
+      document.removeEventListener('keydown', dismiss);
+    };
+  }, [selected]);
 
   useEffect(() => {
     const viewport = window.visualViewport;
@@ -226,6 +272,19 @@ export function Ops() {
   const metrics = queue?.metrics;
   const activePreview = preview?.id === selected && preview.sourceText === draft ? preview.value : null;
   const visibleTimeline = record?.timeline.filter(event => full || !event.type.startsWith('message_'));
+  function caseActions(compact = false) {
+    if (!record) return null;
+    return <>
+      {record.customerPath && <a href={record.customerPath} target="_blank" rel="noreferrer"
+        onClick={() => { if (compact && mobileActions.current) mobileActions.current.open = false; }}>Open sample customer chat ↗</a>}
+      {record.mine && !readOnly && <button type="button" disabled={busy || record.pending}
+        onClick={() => {
+          if (compact && mobileActions.current) mobileActions.current.open = false;
+          void perform<CaseDetail>('resolve', {}, applyCaseUpdate);
+        }}>Resolve case</button>}
+    </>;
+  }
+  const hasActions = Boolean(record && (record.customerPath || (record.mine && !readOnly)));
 
   return <div className={`ops-shell ${token ? 'has-workspace' : ''} ${selected ? 'has-case' : ''}`}>
     <header className="ops-top">
@@ -254,8 +313,9 @@ export function Ops() {
         <button className="op-primary" disabled={busy}>Sign in</button>
       </form>}
       {error && <p role="alert" className="ops-error">{error}</p>}
-    </main> : <main className={`ops-main ${selected ? 'has-selection' : ''}`}>
-      <div className="ops-sidebar">
+    </main> : <main ref={workspace} className={`ops-main ${selected ? 'has-selection' : ''} ${resizing ? 'is-resizing' : ''}`}
+      style={{ '--ops-queue-width': `${queueWidth}px` } as CSSProperties}>
+      <div id="ops-queue-pane" className="ops-sidebar">
       <div className="ops-overview">
         <div className="ops-heading"><div><p className="eyebrow">NON-DELIVERY REPORTS</p><h1>Shipment queue</h1></div>
           <small title="The queue refreshes automatically"><span className="live-indicator" />{queue ? 'Live' : 'Connecting'}</small>
@@ -295,16 +355,53 @@ export function Ops() {
           </nav>}
         </section>
       </div>
+        <div className="ops-divider" role="separator" aria-label="Resize shipment queue" aria-controls="ops-queue-pane"
+          aria-orientation="vertical" aria-valuemin={minQueueWidth} aria-valuemax={queueMax} aria-valuenow={queueWidth}
+          tabIndex={0} title="Drag to resize. Double-click to reset."
+          onPointerDown={event => {
+            if (event.button !== 0) return;
+            event.currentTarget.setPointerCapture(event.pointerId);
+            drag.current = { id: event.pointerId, startX: event.clientX, width: queueWidth };
+            setResizing(true);
+          }}
+          onPointerMove={event => {
+            const start = drag.current;
+            if (start?.id === event.pointerId) setPreferredWidth(clampWidth(start.width + event.clientX - start.startX));
+          }}
+          onPointerUp={event => {
+            const start = drag.current;
+            if (start?.id === event.pointerId) saveWidth(start.width + event.clientX - start.startX);
+            drag.current = null;
+            setResizing(false);
+          }}
+          onLostPointerCapture={() => { drag.current = null; setResizing(false); }}
+          onDoubleClick={() => saveWidth(defaultQueueWidth)}
+          onKeyDown={event => {
+            const step = event.shiftKey ? 48 : 16;
+            const targets: Record<string, number> = { ArrowLeft: queueWidth - step, ArrowRight: queueWidth + step,
+              Home: minQueueWidth, End: queueMax, Enter: defaultQueueWidth };
+            const target = targets[event.key];
+            if (target === undefined) return;
+            event.preventDefault();
+            saveWidth(target);
+          }}>
+          <span aria-hidden="true" />
+        </div>
         <section className="ops-detail" aria-label="Shipment details">
-          {selected && <button className="ops-back" onClick={() => selectCase('')} type="button">← Shipment queue</button>}
-          {!record ? <div className="op-empty" role={error && selected ? 'alert' : undefined}>{error && selected ? error : selected ? 'Loading shipment…' : 'Select a shipment to see its conversation and timeline.'}</div> : <>
+          {!record ? <div className="op-empty" role={error && selected ? 'alert' : undefined}>
+            {selected && <button className="ops-back" aria-label="Shipment queue" onClick={() => selectCase('')} type="button">←</button>}
+            {error && selected ? error : selected ? 'Loading shipment…' : 'Select a shipment to see its conversation and timeline.'}
+          </div> : <>
             <header className="ops-detail-header">
-              <div><p>{record.brand} · {langLabels[record.language]}</p><h2>{record.awb}</h2><Badge value={record.status} /></div>
-              <div className="ops-detail-actions">
-                {record.customerPath && <a href={record.customerPath} target="_blank" rel="noreferrer">Open sample customer chat ↗</a>}
-                {record.mine && !readOnly && <button type="button" disabled={busy || record.pending}
-                  onClick={() => void perform<CaseDetail>('resolve', {}, applyCaseUpdate)}>Resolve case</button>}
+              <button className="ops-back" aria-label="Shipment queue" onClick={() => selectCase('')} type="button">←</button>
+              <div className="ops-shipment-heading"><p>{record.brand} · {langLabels[record.language]}</p>
+                <div className="ops-shipment-title"><h2>{record.awb}</h2><Badge value={record.status} /></div>
               </div>
+              <div className="ops-detail-actions">{caseActions()}</div>
+              {hasActions && <details className="ops-mobile-actions" ref={mobileActions} key={record.id}>
+                <summary aria-label="Case actions" title="Case actions">···</summary>
+                <div className="ops-actions-menu">{caseActions(true)}</div>
+              </details>}
             </header>
             <div className="ops-tabs" role="group" aria-label="Shipment views">
               <button type="button" aria-pressed={panel === 'conversation'} onClick={() => setPanel('conversation')}>Conversation</button>
