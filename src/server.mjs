@@ -5,7 +5,7 @@ import { extname, resolve, sep } from 'node:path';
 import { Agent } from './agent.mjs';
 import { Store } from './store.mjs';
 import { TmsClient, TmsError } from './tms.mjs';
-import { languages } from './locales.mjs';
+import { languages, opening } from './locales.mjs';
 import { pathToFileURL } from 'node:url';
 import { PracticeTms, scenarios } from './practice.mjs';
 import { geminiTranslatorFromEnv, providerFromEnv } from './provider.mjs';
@@ -42,7 +42,7 @@ function customerView(c, { desktop = false, now = Date.now(), pairOrigin } = {})
     conversation_id: desktop ? c.id : c.displayAwb || c.awb, practice: c.audience === 'practice', language: c.language,
     manual_language: Boolean(c.manualLanguage),
     read_only: c.status === 'opted_out' || c.status === 'closed' || Boolean(c.owner && c.status === 'resolved'),
-    status: c.status, messages: c.messages.map(({ role, text, at, author }) => ({ role, text, at, author })),
+    status: c.status, messages: c.messages.map(({ role, text, at, author, language }) => ({ role, text, at, author, language })),
     proposal: c.proposal && !c.operation ? c.proposal.type : null,
     reason: c.reason,
     paired_device: !desktop && Boolean(c.demo && pairStatus(c, now) === 'paired'),
@@ -215,10 +215,19 @@ export function makeServer({ store = new Store(process.env.LOCAL_DATA_DIR || '.l
             }
             latest.demoActivity = agent.now().toISOString();
           }
-          if (language === 'auto') latest.manualLanguage = false;
+          if (language === 'auto') {
+            latest.manualLanguage = false;
+            const lastLanguage = latest.messages.findLast(message => message.role === 'customer')?.language;
+            if (lastLanguage && Object.hasOwn(languages, lastLanguage)) latest.language = lastLanguage;
+          }
           else if (Object.hasOwn(languages, language)) {
             latest.language = language;
             latest.manualLanguage = true;
+            if (latest.audience === 'practice' && latest.status === 'open' && latest.messages.length === 1
+              && latest.messages[0].role === 'agent') {
+              latest.messages[0].text = opening(latest.reason, language);
+              latest.messages[0].language = language;
+            }
           }
           if (typeof text === 'string') {
             if (typeof messageId !== 'string' || !/^[a-f0-9-]{36}$/.test(messageId)) throw new TypeError();

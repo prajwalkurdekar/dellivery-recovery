@@ -10,7 +10,7 @@ import { messageId, requestJson, RequestError } from './client';
 
 const languageNames = { en: 'English', hinglish: 'Hinglish', hi: 'हिन्दी', ta: 'தமிழ்' } as const;
 type Language = keyof typeof languageNames;
-type Message = { role: 'agent' | 'customer' | 'staff'; text: string; at: string; author?: string };
+type Message = { role: 'agent' | 'customer' | 'staff'; text: string; at: string; author?: string; language?: Language };
 type Chat = {
   conversation_id: string; practice: boolean; language: Language; manual_language: boolean;
   messages: Message[]; status: string; proposal: string | null; reason: string; read_only: boolean;
@@ -287,7 +287,7 @@ function App() {
           <div className="log-inner">
             <p className="conversation-label">{privateChat ? 'Shipment conversation' : 'Sample shipment'}</p>
             {chat?.messages.map((message, index) => (
-              <article className={`message ${message.role}`} key={index} lang={language === 'hinglish' ? 'hi-Latn' : language}>
+              <article className={`message ${message.role}`} key={index} lang={(message.language || language) === 'hinglish' ? 'hi-Latn' : message.language || language}>
                 {message.role === 'staff' && <span className="staff-label">{message.author || ui.mention}</span>}
                 <p>{message.text}</p><time dateTime={message.at}>{timestamp.format(new Date(message.at))}</time>
               </article>
@@ -308,7 +308,7 @@ function App() {
           {phoneControls ? <p className="read-only" role="status">The paired phone controls customer replies.</p>
             : readOnly || expired ? <p className="read-only">{ui.readOnly}</p> : <>
             {chat && <div className="quick-replies" aria-label="Quick replies">
-              {prompts.filter(prompt => !privateChat || chat.reason !== 'ADDRESS_ISSUE' || chat.proposal).map(prompt => (
+              {prompts.filter(prompt => chat.practice || chat.reason !== 'ADDRESS_ISSUE' || chat.proposal).map(prompt => (
                 <button key={prompt.label} type="button" disabled={busy} onClick={() => send(prompt.text)}>{prompt.label}</button>
               ))}
               {chat.status === 'open' && <button type="button" onClick={() => send(ui.human)} disabled={busy}>{ui.human}</button>}

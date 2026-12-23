@@ -86,3 +86,45 @@ test('a decoded QR pairs one phone, keeps desktop operations, and revokes phone 
     await phoneContext.close();
   }
 });
+
+test('a paired phone switches from English to Tamil automatically and completes a booking', async ({ browser, page }) => {
+  const phoneContext = await browser.newContext({ viewport: { width: 360, height: 640 }, isMobile: true, hasTouch: true });
+  try {
+    await page.goto('/demo');
+    await expect(page.getByRole('log')).toContainText('Your delivery attempt was unsuccessful.');
+    await page.getByRole('button', { name: 'Pair a phone', exact: true }).click();
+    const dialog = page.getByRole('dialog');
+    const link = await dialog.getByRole('link', { name: 'Open pairing link' }).getAttribute('href');
+    const phone = await phoneContext.newPage();
+    await phone.goto(link!);
+    await phone.getByRole('button', { name: 'Request pairing' }).click();
+    await dialog.getByRole('button', { name: 'Approve phone' }).click();
+    const field = phone.locator('form input');
+    await expect(field).toBeEnabled();
+    await expect(phone.getByLabel('Language')).toHaveValue('auto');
+    const today = new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Kolkata', weekday: 'short' }).format();
+    const dateText = today === 'Sat' ? 'Naalai marunaal' : 'Naalaikku';
+    await field.fill(dateText + ' kaalaila parcel anuppunga');
+    await field.press('Enter');
+    await expect(phone.getByRole('log')).toContainText('உறுதி செய்யுங்கள்');
+    await field.fill('Seri anuppunga');
+    await field.press('Enter');
+    await expect(phone.getByRole('log')).toContainText('டெலிவரி அமைப்பு உறுதி செய்தது');
+    await dialog.getByRole('button', { name: 'Close pairing dialog' }).click();
+    await expect(page.getByRole('log')).toContainText('டெலிவரி அமைப்பு உறுதி செய்தது');
+  } finally {
+    await phoneContext.close();
+  }
+});
+
+test('choosing a language updates the untouched practice opening without posting a duplicate', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 640 });
+  await page.goto('/demo');
+  await expect(page.getByRole('log')).toContainText('Your delivery attempt was unsuccessful.');
+  await page.getByLabel('Language').selectOption('hi');
+  await expect(page.getByRole('log')).toContainText('आपकी डिलीवरी पूरी नहीं हो पाई');
+  await expect(page.locator('.message.agent')).toHaveCount(1);
+  await page.getByLabel('Language').selectOption('ta');
+  await expect(page.getByRole('log')).toContainText('உங்கள் டெலிவரி முடியவில்லை');
+  await expect(page.locator('.message.agent')).toHaveCount(1);
+});

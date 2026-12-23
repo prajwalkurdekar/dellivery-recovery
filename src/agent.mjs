@@ -3,17 +3,18 @@ import { languages, languageOf, opening } from './locales.mjs';
 import { keyScope, matches, TmsError } from './tms.mjs';
 import { tryInterpret } from './provider.mjs';
 
-const confirm = /^(?:yes|correct|confirm|ok(?:ay)?|sure|haan|ha|sahi|हाँ|हां|जी|बिल्कुल|सही|ठीक|ஆமாம்|ஆம்|சரி|aamam|sari)(?:[\s,.!।]+(?:yes|correct|confirmed|confirm|please|go ahead|haan|sahi|hai|theek|ठीक|है|सही|जी|आम|சரி|தான்|செய்யுங்கள்|do it|please do))*[\s,.!।]*$/iu;
+const confirm = /^(?:yes|correct|confirm|confirmed|ok(?:ay)?|sure|haan|haa|ha|sahi|theek|thik|हाँ|हां|जी|बिल्कुल|सही|ठीक|ஆமாம்|ஆம்|ஆமா|சரி|aamam|amaam|aama|seri|sari)(?:[\s,.!।]+(?:yes|correct|confirmed|confirm|please|go ahead|haan|haa|sahi|hai|theek|thik|kar do|kar dijiye|हाँ|हां|बिल्कुल|ठीक|है|सही|जी|कर दीजिए|भेज दीजिए|ஆம்|ஆமாம்|சரி|தான்|செய்யுங்கள்|அனுப்புங்கள்|அனுப்புங்க|seri|sari|anuppunga|anupunga|do it|please do))*[\s,.!।]*$/iu;
+const greeting = /^(?:hi|hello|hey|namaste|namaskar|नमस्ते|नमस्कार|வணக்கம்|vanakkam)[\s.!।]*$/iu;
 const stop = /^(?:stop|unsubscribe|opt[ -]?out|बंद करो|संदेश बंद करें|நிறுத்து)[\s.!।]*$/iu;
 const refund = /\b(?:refund|discount|free delivery)\b|रिफंड|छूट|தள்ளுபடி|பணத்திருப்ப/u;
-const abusive = /\b(?:fuck\w*|idiots?|stupid|idiot|bastard|asshole|shut up|chutiya)\b|बेवकूफ|முட்டாள்/iu;
-const returnRequest = /\b(?:return it|return to seller|cancel|refuse|never ordered|didn.t order|did not order|not my order|nahi (?:chahiye|order)|order nahi|wapas)\b|वापस|नहीं चाहिए|नहीं मंगाया|திருப்பி|வேண்டாம்|ஆர்டர் செய்யவில்லை/iu;
-const prepaid = /\b(?:prepaid|pay online|upi|payment link|online (?:pay|payment))\b|प्रीपेड|ऑनलाइन|முன்பணம்|ஆன்லைன்/iu;
+const abusive = /\b(?:fuck\w*|idiots?|stupid|bastard|asshole|shut up|chutiya|pagal ho)\b|बेवकूफ|तुम लोग बेकार|முட்டாள்|நீங்கள் பயனற்றவர்கள்/iu;
+const returnRequest = /\b(?:return it|return to seller|cancel|refuse|never ordered|didn.t order|did not order|not my order|nahi (?:chahiye|order)|order nahi|wapas|waapas|vendam|venaam|thiruppi)\b|वापस|नहीं चाहिए|नहीं मंगाया|திருப்பி|வேண்டாம்|ரத்து செய்யுங்கள்|ஆர்டர் செய்யவில்லை/iu;
+const prepaid = /\b(?:prepaid|pay online|upi|payment link|online (?:la )?(?:pay|payment))\b|प्रीपेड|ऑनलाइन|முன்பணம்|ஆன்லைன்|ஆன்லைனில்/iu;
 const rejectsPrepaid = /\b(?:no prepaid|no online payment|don.t (?:want prepaid|want to pay online)|prepaid nahi)\b|प्रीपेड नहीं|முன்பணம் வேண்டாம்/iu;
 const slots = {
-  morning: /\b(?:morning|subah|savere|kaalai)\b|सुबह|காலை/iu,
-  afternoon: /\b(?:afternoon|dopahar|madhiyam)\b|दोपहर|மதியம்/iu,
-  evening: /\b(?:evening|shaam|sham|maalai)\b|शाम|மாலை/iu
+  morning: /\b(?:morning|subah|savere|savera|kaalai(?:la|yil)?|kalaila)\b|सुबह|सवेरे|காலை/iu,
+  afternoon: /\b(?:afternoon|dopah[ae]r|dupeher|madhiyam|mathiyam|madhiyanam)\b|दोपहर|மதியம்|மதியத்தி|நண்பகல்/iu,
+  evening: /\b(?:evening|shaam|sham|maalai(?:la|yil)?|saayankaalam)\b|शाम|संध्या|மாலை|சாயங்கால/iu
 };
 const dateFormat = new Intl.DateTimeFormat('en-CA', {
   timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit'
@@ -22,9 +23,9 @@ const dateFormat = new Intl.DateTimeFormat('en-CA', {
 export function schedule(text, now) {
   const today = dateFormat.format(now);
   const explicit = text.match(/\b\d{4}-\d{2}-\d{2}\b/u)?.[0];
-  const day = /day after tomorrow|\bparso[n]?\b|परसों|நாளை மறுநாள்|naalai marunaal/iu.test(text) ? 2
-    : /\btomorrow\b|\bkal\b|कल|நாளை|\bnaalai\b/iu.test(text) ? 1
-    : /\btoday\b|\baaj\b|आज|இன்று|\bindru\b/iu.test(text) ? 0 : undefined;
+  const day = /day after tomorrow|\bparso[n]?\b|परसों|நாளை[யி]*\s+மறுநாள்|\b(?:naalai|nalai)\s+(?:marunaal|marunal)\b/iu.test(text) ? 2
+    : /\btomorrow\b|\bkal\b|कल|நாளை|\b(?:naalai(?:kku)?|nalai(?:kku)?|naale)\b/iu.test(text) ? 1
+    : /\btoday\b|\baaj\b|आज|இன்று|இன்னைக்கு|\b(?:indru|innaikku|inniku)\b/iu.test(text) ? 0 : undefined;
   const date = explicit || (day === undefined ? undefined
     : new Date(Date.parse(today) + day * 86400000).toISOString().slice(0, 10));
   const slot = Object.entries(slots).find(([, pattern]) => pattern.test(text))?.[0];
@@ -44,7 +45,7 @@ function digest(value) {
 }
 
 function reply(c, text, now) {
-  c.messages.push({ role: 'agent', text, at: now.toISOString() });
+  c.messages.push({ role: 'agent', text, language: c.language, at: now.toISOString() });
   return [{ text }];
 }
 
@@ -147,9 +148,10 @@ export class Agent {
     const text = rawText.trim().normalize('NFKC')
       .replace(/[०-९]/gu, digit => String(digit.codePointAt(0) - 0x0966))
       .replace(/[௦-௯]/gu, digit => String(digit.codePointAt(0) - 0x0be6));
-    if (!c.manualLanguage) c.language = languageOf(text, c.language);
+    const messageLanguage = languageOf(text, c.language);
+    if (!c.manualLanguage) c.language = messageLanguage;
     const l = languages[c.language];
-    c.messages.push({ role: 'customer', text: rawText, language: c.language, at: now.toISOString() });
+    c.messages.push({ role: 'customer', text: rawText, language: messageLanguage, at: now.toISOString() });
     const operation = proposal => ({ ...proposal, id: digest(`${c.id}:${proposal.id}`) });
     if (stop.test(text)) {
       c.status = 'opted_out';
@@ -183,6 +185,7 @@ export class Agent {
       return reply(c, l.bye, now);
     }
     if (refund.test(text)) return reply(c, l.noPromise, now);
+    if (greeting.test(text) && !c.proposal) return reply(c, opening(c.reason, c.language), now);
     if (c.proposal && confirm.test(text)) {
       if (c.proposal.type === 'reattempt' && !eligible(c.proposal.body.date, now)) {
         c.proposal = null;

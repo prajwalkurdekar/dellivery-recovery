@@ -75,9 +75,9 @@ export const languages = {
 export function languageOf(text, fallback) {
   if (/\p{Script=Tamil}/u.test(text)) return 'ta';
   if (/\p{Script=Devanagari}/u.test(text)) return 'hi';
-  if (/\b(hai|hain|haan|kal|parso[n]?|subah|shaam|nahi|karo|ke paas|galat|theek)\b/i.test(text)) return 'hinglish';
-  if (/\b(venum|vendam|naalai|kaalai|maalai|aamam)\b/i.test(text)) return 'ta';
-  if (/\b(tomorrow|today|please deliver|address is|never ordered|would like)\b/i.test(text)) return 'en';
+  if (/\b(?:vanakkam|enakku|ennaku|venum|vendum|vendam|venaam|naalai(?:kku)?|nalai(?:kku)?|naale|naalaikku|kaalai(?:la|yil)?|kalaila|mathiyam|madhiyam|maalai(?:la|yil)?|saayankaalam|anuppu(?:nga|ngal|ngka)|anupunga|kudunga|aamam|amaam|aama|seri|sari|veetla)\b/iu.test(text)) return 'ta';
+  if (/\b(?:namaste|namaskar|hai|hain|haan|haa|kal|parso[n]?|subah|savere|dopah[ae]r|dupeher|shaam|sham|nahi|nahin|karo|kijiye|bhej|chahiye|mujhe|ke paas|galat|theek|thik|wapas|waapas)\b/iu.test(text)) return 'hinglish';
+  if (/\b(?:tomorrow|today|please deliver|please send|address is|never ordered|would like|i need|i can|could you|thank you)\b/iu.test(text)) return 'en';
   return fallback;
 }
 
