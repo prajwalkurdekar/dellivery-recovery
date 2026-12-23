@@ -310,11 +310,13 @@ export function Ops() {
             </div>
           </div>
           <div className="ops-count">{queue?.count ?? '—'} {queue?.count === 1 ? 'shipment' : 'shipments'}</div>
-          {queue?.cases.map(c => <button type="button" className="ops-row" key={c.id} aria-pressed={selected === c.id} onClick={() => selectCase(c.id)}>
-            <span><strong>{c.awb}</strong><small>{c.brand}</small></span><Badge value={c.status} />
-            <span className="ops-row-context">{reasonLabels[c.reason] || c.reason} <span>·</span> {langLabels[c.language]}</span>
-          </button>)}
-          {queue?.count === 0 && <p className="op-empty">No shipments match these filters.</p>}
+          <div className="ops-queue-rows" role="group" aria-label="Shipment results" tabIndex={0}>
+            {queue?.cases.map(c => <button type="button" className="ops-row" key={c.id} aria-pressed={selected === c.id} onClick={() => selectCase(c.id)}>
+              <span><strong>{c.awb}</strong><small>{c.brand}</small></span><Badge value={c.status} />
+              <span className="ops-row-context">{reasonLabels[c.reason] || c.reason} <span>·</span> {langLabels[c.language]}</span>
+            </button>)}
+            {queue?.count === 0 && <p className="op-empty">No shipments match these filters.</p>}
+          </div>
           {queue && queue.pageCount > 1 && <nav className="ops-pagination" aria-label="Queue pages">
             <button type="button" disabled={queue.page <= 1} onClick={() => setPage(queue.page - 1)}>Previous</button>
             <span>{queue.page} of {queue.pageCount}</span>

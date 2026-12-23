@@ -161,3 +161,36 @@ test('desktop divider resizes both panes and remembers the chosen width', async 
   await divider.dblclick();
   expect(await widthOf(sidebar)).toBe(originalQueue);
 });
+
+test('wide desktop centers the workspace under the top bar and scrolls only shipment rows', async ({ page }) => {
+  await page.setViewportSize({ width: 1536, height: 695 });
+  await page.route('**/api/ops/queue?*', async route => {
+    const response = await route.fetch();
+    const queue = await response.json();
+    const extra = Array.from({ length: 12 }, (_, i) => ({
+      ...queue.cases[0], id: `extra-${i}`, awb: `Extra shipment ${i}`
+    }));
+    await route.fulfill({ response, json: { ...queue, cases: [...queue.cases, ...extra], count: queue.count + extra.length } });
+  });
+  await page.goto('/ops');
+  await page.getByRole('button', { name: 'Open guest dashboard' }).click();
+  await page.getByRole('button', { name: /DLV-24081/ }).click();
+  await expect(page.getByRole('heading', { name: 'DLV-24081' })).toBeVisible();
+  const workspace = await page.locator('.ops-main').boundingBox();
+  const brand = await page.locator('.ops-brand').boundingBox();
+  const sidebar = await page.locator('.ops-sidebar').boundingBox();
+  const detail = await page.getByRole('region', { name: 'Shipment details' }).boundingBox();
+  const session = await page.locator('.ops-session').boundingBox();
+  expect(workspace!.x).toBe((1536 - workspace!.width) / 2);
+  expect(sidebar!.x).toBe(brand!.x);
+  expect(detail!.x + detail!.width).toBe(session!.x + session!.width);
+  const search = page.getByRole('searchbox', { name: 'Search shipments' });
+  const searchBefore = await search.boundingBox();
+  const results = page.getByRole('group', { name: 'Shipment results' });
+  expect(await results.evaluate(list => {
+    list.scrollTop = list.scrollHeight;
+    return list.scrollTop;
+  })).toBeGreaterThan(0);
+  expect(await search.boundingBox()).toEqual(searchBefore);
+  await expect(page.getByRole('button', { name: /Extra shipment 11/ })).toBeInViewport();
+});

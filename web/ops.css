@@ -1,7 +1,7 @@
-.ops-shell { min-height: 100dvh; background: #eef1e9; color: #183129; }
+.ops-shell { --ops-workspace-max: 1440px; --ops-gutter: 20px; min-height: 100dvh; background: #eef1e9; color: #183129; }
 .ops-shell.has-workspace { height: var(--ops-viewport, 100dvh); min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
 .ops-top { flex: none; }
-.ops-top { display: flex; gap: 12px; align-items: center; justify-content: space-between; min-height: 68px; padding: 9px max(20px, calc((100vw - 1240px)/2)); background: #112a23; color: #edf7ed; }
+.ops-top { display: flex; gap: 12px; align-items: center; justify-content: space-between; min-height: 68px; padding: 9px max(var(--ops-gutter), calc((100% - var(--ops-workspace-max)) / 2 + var(--ops-gutter))); background: #112a23; color: #edf7ed; }
 .ops-brand { display: inline-flex; align-items: center; gap: 9px; text-decoration: none; color: inherit; font-size: 21px; font-weight: 750; letter-spacing: -.035em; }
 .ops-brand > span { display: grid; place-items: center; color: #112a23; background: #c6f29e; width: 35px; height: 35px; border-radius: 10px 10px 10px 4px; }
 .ops-brand small { padding-left: 9px; border-left: 1px solid #547164; color: #c0d4c8; font-size: 13px; font-weight: 500; letter-spacing: 0; }
@@ -22,7 +22,7 @@
 .ops-entry-actions { margin-top: 22px; }
 .ops-login { display: grid; gap: 12px; margin-top: 24px; max-width: 350px; }
 .ops-login label { display: grid; gap: 5px; }
-.ops-main { width: min(100%, 1440px); margin: 0 auto; padding: 14px 20px 16px; flex: 1; min-height: 0; display: grid; grid-template-columns: var(--ops-queue-width, 350px) 12px minmax(0, 1fr); gap: 6px; }
+.ops-main { width: min(100%, var(--ops-workspace-max)); margin: 0 auto; padding: 14px var(--ops-gutter) 16px; flex: 1; min-height: 0; display: grid; grid-template-columns: var(--ops-queue-width, 350px) 12px minmax(0, 1fr); gap: 6px; }
 .ops-sidebar { min-width: 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
 .ops-divider { display: flex; align-items: center; justify-content: center; border-radius: 8px; cursor: col-resize; touch-action: none; }
 .ops-divider span { width: 3px; height: 44px; background: #9eb5a5; border-radius: 4px; }
@@ -41,7 +41,7 @@
 .ops-queue, .ops-detail { background: #fcfdf9; border: 1px solid #d1ded4; border-radius: 15px; min-width: 0; overflow: hidden; }
 .ops-detail { min-height: 0; display: flex; flex-direction: column; }
 .ops-filters { display: grid; gap: 8px; padding: 12px; }
-.ops-filters > div { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.ops-filters > div { display: grid; grid-template-columns: repeat(auto-fit, minmax(126px, 1fr)); gap: 6px; }
 .ops-filters input, .ops-filters select { min-width: 0; width: 100%; }
 .ops-count { color: #5d6e63; font-size: 13px; padding: 0 13px 9px; }
 .ops-pagination { display: flex; justify-content: space-between; align-items: center; padding: 8px 12px; border-top: 1px solid #dbe6db; }
@@ -90,6 +90,15 @@
 .ops-timeline time, .ops-timeline li span { color: #51685a; font-size: 13px; }
 .ops-error { color: #8a2920; background: #fff1ed; border: 1px solid #edc5bd; margin: 0 0 10px; padding: 10px 12px; border-radius: 8px; }
 .ops-back, .ops-mobile-sample, .ops-detail-actions:empty { display: none; }
+
+@media (min-width: 741px) and (min-height: 520px) {
+  .ops-sidebar { display: flex; flex-direction: column; overflow: hidden; }
+  .ops-overview, .ops-sidebar > .ops-error, .ops-queue > :not(.ops-queue-rows) { flex: none; }
+  .ops-queue { display: flex; flex-direction: column; min-height: 0; }
+  .ops-filters select { font-size: 14px; padding-inline: 8px; }
+  .ops-queue-rows { min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: #a7b9ac transparent; }
+  .ops-queue-rows:focus-visible { outline-offset: -3px; }
+}
 .staff-label { color: #3a604c; font-weight: 650; font-size: 11px; margin-bottom: 5px; display: block; }
 .ops-link { color: #245543; text-underline-offset: 3px; font-size: 13px; display: inline-flex; align-items: center; min-height: 44px; }
 
