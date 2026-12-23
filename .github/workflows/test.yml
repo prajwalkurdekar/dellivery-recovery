@@ -28,6 +28,8 @@ jobs:
       - run: docker build --tag dellivery-recovery .
       - run: docker run --detach --name dellivery-preview --publish 127.0.0.1:8080:8080 --env DEMO_ONLY=true dellivery-recovery
       - run: |
-          curl --retry 8 --retry-connrefused --fail http://127.0.0.1:8080/health
+          curl --retry 12 --retry-all-errors --retry-delay 1 --max-time 3 --fail http://127.0.0.1:8080/health
           curl --fail http://127.0.0.1:8080/ | grep -F Dellivery
-          curl --fail http://127.0.0.1:8080/api/demo/conversations +            --header 'Content-Type: application/json' +            --data '{"scenario":"reschedule","language":"ta"}' | grep -F conversation_id
+          curl --fail --header 'Content-Type: application/json' --data '{"scenario":"reschedule","language":"ta"}' http://127.0.0.1:8080/api/demo/conversations | grep -F conversation_id
+      - if: failure()
+        run: docker logs dellivery-preview
