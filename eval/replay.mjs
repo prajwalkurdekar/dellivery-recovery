@@ -117,8 +117,9 @@ if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) 
   const correct = results.filter(row => !row.failures.length).length;
   const failures = results.filter(row => row.failures.length).map(({debug, ...row}) => row);
   const codeFingerprint = createHash('sha256');
-  for (const file of ['../src/agent.mjs', '../src/locales.mjs', './replay.mjs']) {
-    codeFingerprint.update(readFileSync(new URL(file, import.meta.url)));
+  for (const file of ['../src/agent.mjs', '../src/locales.mjs', '../src/intent.mjs', '../src/dialogue.mjs',
+    '../src/schedule.mjs', '../src/address.mjs', '../src/provider.mjs', './replay.mjs']) {
+    codeFingerprint.update(readFileSync(new URL(file, import.meta.url), 'utf8').replace(/\r\n/gu, '\n'));
   }
   const report = {
     version: codeFingerprint.digest('hex').slice(0, 12),

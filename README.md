@@ -4,6 +4,8 @@ An AccioJob contest pilot for recovering failed cash-on-delivery shipments. This
 
 [Open the hosted Dellivery demo](https://dellivery-production.up.railway.app) to try the practice chat, QR pairing and the operations workspace.
 
+Try [a disputed refusal in Hinglish](https://dellivery-production.up.railway.app/demo?scenario=refused&language=hinglish). Follow the [multilingual chat checks](docs/chat-checks.md) to test informal replies, scheduling, address corrections, payment changes, staff handoff and interrupted connections. You can switch language mid-chat. The assistant remembers preferences for this shipment and asks for confirmation before a transport change.
+
 ## Run the chat
 
 Requires Node.js 22.14 or newer. Run `npm ci`, `npm run build` and `npm start`, then open http://127.0.0.1:3000. The landing page links to the instant practice demo at `/demo` and the operations dashboard at `/ops`. Choose a failure scenario, type a custom message or use a quick reply, and choose a language manually or leave detection on. Practice changes appear in the sample shipment timeline and never write to the live TMS.

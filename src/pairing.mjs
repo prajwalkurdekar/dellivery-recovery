@@ -29,8 +29,8 @@ export function createPairing({ store, locked, now, origin }) {
   const at = () => +now();
   function customer(token) {
     if (!hex.test(token || '')) return undefined;
-    return store.all().find(c => demoActive(c, at()) && pairStatus(c, at()) === 'paired'
-      && c.pair.phone === token);
+    const c = store.findByPairToken(token);
+    return demoActive(c, at()) && pairStatus(c, at()) === 'paired' && c.pair.phone === token ? c : undefined;
   }
 
   async function route(request, response, path, { send, bodyOf }) {
@@ -38,8 +38,8 @@ export function createPairing({ store, locked, now, origin }) {
     if (request.method === 'POST' && path === '/api/pair/request') {
       const { invite } = await bodyOf(request);
       if (typeof invite !== 'string' || !hex.test(invite)) return send(response, 404, { error: 'This invitation is unavailable.' });
-      const found = store.all().find(c => c.pair?.invite === invite && demoActive(c, at()));
-      if (!found) return send(response, 404, { error: 'This invitation is unavailable.' });
+      const found = store.findByPairToken(invite);
+      if (!demoActive(found, at()) || found.pair?.invite !== invite) return send(response, 404, { error: 'This invitation is unavailable.' });
       return locked(found.id, () => {
         const c = store.get(found.id);
         if (pairStatus(c, at()) !== 'offered' || c.pair.invite !== invite) {
@@ -54,8 +54,8 @@ export function createPairing({ store, locked, now, origin }) {
       });
     }
     if (request.method === 'GET' && path === '/api/pair/status') {
-      const found = hex.test(token || '') && store.all().find(c => c.pair?.phone === token && demoActive(c, at()));
-      const state = found ? pairStatus(found, at()) : 'idle';
+      const found = hex.test(token || '') && store.findByPairToken(token);
+      const state = demoActive(found, at()) && found.pair?.phone === token ? pairStatus(found, at()) : 'idle';
       if (state === 'idle') return send(response, 404, { error: 'The phone pairing has ended. Scan a new code to reconnect.' });
       return send(response, 200, {
         state,

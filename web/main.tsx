@@ -14,6 +14,7 @@ type Message = { role: 'agent' | 'customer' | 'staff'; text: string; at: string;
 type Chat = {
   conversation_id: string; practice: boolean; language: Language; manual_language: boolean;
   messages: Message[]; status: string; proposal: string | null; reason: string; read_only: boolean;
+  suggestions?: { label: string; text: string }[]; last_message_id?: string;
   control?: 'phone' | 'device'; paired_device?: boolean; pairing?: PairInfo; ops_path?: string; shipment_label?: string;
   timeline?: { type: string; at: string; action?: string; date?: string; slot?: string }[];
 };
@@ -30,33 +31,33 @@ const copy = {
   en: {
     mention: 'Delivery assistant', input: 'Type a message…', send: 'Send', waiting: 'Checking your update…',
     auto: 'Automatic', confirm: 'Yes, correct', human: 'Talk to a person',
-    readOnly: 'This conversation is read-only.', slot: 'Tomorrow morning',
-    address: 'Flat 302, Shanti Apartments, near SBI ATM, pincode 560038',
-    prepaid: 'I’d like to switch to prepaid', refused: 'I never ordered this. Please return it.',
+    readOnly: 'This conversation is read-only.', received: 'Sent to your delivery specialist',
+    retry: 'Retry', reconnect: 'Reconnecting…', failed: 'Couldn’t confirm sending. Your message is saved here.',
+    reset: 'Start fresh', unavailable: 'This chat link or pairing has ended.',
     statuses: { open: 'Active', human: 'With a delivery specialist', resolved: 'Resolved', pending: 'Verification pending', escalated: 'With delivery team', opted_out: 'Opted out', closed: 'Closed' }
   },
   hinglish: {
     mention: 'Delivery assistant', input: 'Message likhiye…', send: 'Bhejein', waiting: 'Update check ho raha hai…',
-    auto: 'Automatic', confirm: 'Haan, sahi hai', human: 'Talk to a person',
-    readOnly: 'Is chat mein ab message nahi bhej sakte.', slot: 'Kal subah',
-    address: 'Flat 302, Shanti Apartments, SBI ATM ke paas, pincode 560038',
-    prepaid: 'Prepaid karna hai', refused: 'Maine order nahi kiya. Wapas bhejiye.',
+    auto: 'Automatic', confirm: 'Haan, sahi hai', human: 'Kisi insaan se baat karein',
+    readOnly: 'Is chat mein ab message nahi bhej sakte.', received: 'Message delivery specialist ko bheja gaya',
+    retry: 'Phir bhejein', reconnect: 'Dobara connect kar rahe hain…', failed: 'Message ka status nahi mila. Aapka message yahin hai.',
+    reset: 'Nayi chat', unavailable: 'Yeh chat link ya pairing khatam ho gayi hai.',
     statuses: { open: 'Active', human: 'Delivery specialist ke paas', resolved: 'Case resolve ho gaya', pending: 'Update check ho raha hai', escalated: 'Delivery team ke paas', opted_out: 'Messages band', closed: 'Chat band' }
   },
   hi: {
     mention: 'डिलीवरी सहायक', input: 'संदेश लिखें…', send: 'भेजें', waiting: 'अपडेट की जाँच हो रही है…',
     auto: 'अपने आप', confirm: 'हाँ, सही है', human: 'इंसान से बात करें',
-    readOnly: 'इस चैट में अब संदेश नहीं भेज सकते।', slot: 'कल सुबह',
-    address: 'सही पता: Flat 302, Shanti Apartments, SBI ATM के पास, पिनकोड 560038',
-    prepaid: 'प्रीपेड करना है', refused: 'मैंने ऑर्डर नहीं किया। वापस भेजें।',
+    readOnly: 'इस चैट में अब संदेश नहीं भेज सकते।', received: 'संदेश डिलीवरी कर्मचारी को भेज दिया गया है',
+    retry: 'फिर भेजें', reconnect: 'फिर जुड़ रहे हैं…', failed: 'संदेश भेजने की पुष्टि नहीं मिली। आपका संदेश यहीं है।',
+    reset: 'नई चैट', unavailable: 'यह लिंक या फ़ोन कनेक्शन समाप्त हो गया है।',
     statuses: { open: 'सक्रिय', human: 'डिलीवरी कर्मचारी के पास', resolved: 'समाधान हो गया', pending: 'जाँच जारी है', escalated: 'डिलीवरी टीम के पास', opted_out: 'संदेश बंद', closed: 'बंद' }
   },
   ta: {
     mention: 'டெலிவரி உதவியாளர்', input: 'செய்தியை எழுதவும்…', send: 'அனுப்பு', waiting: 'மாற்றத்தைச் சரிபார்க்கிறோம்…',
     auto: 'தானாக', confirm: 'ஆம், சரி', human: 'மனிதரிடம் பேச வேண்டும்',
-    readOnly: 'இந்த உரையாடலில் இனி செய்தி அனுப்ப முடியாது.', slot: 'நாளை காலை',
-    address: 'முகவரி: Flat 302, Shanti Apartments, SBI ATM அருகில், அஞ்சல் குறியீடு 560038',
-    prepaid: 'முன்பணம் செலுத்தும் முறைக்கு மாற வேண்டும்', refused: 'நான் ஆர்டர் செய்யவில்லை. திருப்பி அனுப்புங்கள்.',
+    readOnly: 'இந்த உரையாடலில் இனி செய்தி அனுப்ப முடியாது.', received: 'டெலிவரி ஊழியருக்குச் செய்தி அனுப்பப்பட்டது',
+    retry: 'மீண்டும் அனுப்பு', reconnect: 'மீண்டும் இணைக்கிறோம்…', failed: 'அனுப்பியதை உறுதி செய்ய முடியவில்லை. செய்தி இங்கே உள்ளது.',
+    reset: 'புதிய உரையாடல்', unavailable: 'இந்த இணைப்பு முடிவடைந்தது.',
     statuses: { open: 'செயலில்', human: 'டெலிவரி நிபுணரிடம்', resolved: 'தீர்க்கப்பட்டது', pending: 'சரிபார்ப்பு நிலுவையில்', escalated: 'டெலிவரி குழுவிடம்', opted_out: 'செய்திகள் நிறுத்தப்பட்டன', closed: 'முடிந்தது' }
   }
 };
@@ -76,6 +77,7 @@ function App() {
   const [selectedLanguage, setSelectedLanguage] = useState<Language>('en');
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState('');
+  const [reconnecting, setReconnecting] = useState(false);
   const [draft, setDraft] = useState('');
   const [pairOpen, setPairOpen] = useState(false);
   const [pairBusy, setPairBusy] = useState(false);
@@ -95,6 +97,7 @@ function App() {
     const generation = ++operation.current;
     setBusy(true);
     setError('');
+    setReconnecting(false);
     setExpired(false);
     setDraft('');
     setToken('');
@@ -145,28 +148,47 @@ function App() {
 
   useEffect(() => {
     if (!token || expired) return;
-    const timer = setInterval(() => {
-      if (activeSend.current || activePair.current || (privateChat && document.visibilityState === 'hidden')) return;
+    let checking = false;
+    let closed = false;
+    function refresh() {
+      if (closed || checking || activeSend.current || activePair.current || (privateChat && document.visibilityState === 'hidden')) return;
+      checking = true;
       const generation = operation.current;
-      void call(customerApi, { token }).then(value => {
-        if (generation === operation.current && !activeSend.current && !activePair.current) setChat(value);
-      }).catch(reason => {
-        if (generation === operation.current && reason instanceof RequestError && reason.status === 404) {
-          setExpired(true);
-          setError('This chat link or pairing has ended.');
+      void call(customerApi, { token, signal: AbortSignal.timeout(8500) }).then(value => {
+        if (closed || generation !== operation.current || activeSend.current || activePair.current) return;
+        setChat(value);
+        setReconnecting(false);
+        const attempt = sendAttempt.current;
+        if (attempt && value.last_message_id === attempt.id) {
+          setDraft(current => current.trim() === attempt.text ? '' : current);
+          setError('');
+          sendAttempt.current = null;
         }
-      });
-    }, 2200);
-    return () => clearInterval(timer);
+      }).catch(reason => {
+        if (closed || generation !== operation.current) return;
+        if (reason instanceof RequestError && reason.status === 404) {
+          setExpired(true);
+        } else setReconnecting(true);
+      }).finally(() => { checking = false; });
+    }
+    const timer = setInterval(refresh, 2200);
+    window.addEventListener('online', refresh);
+    document.addEventListener('visibilitychange', refresh);
+    return () => {
+      closed = true;
+      clearInterval(timer);
+      window.removeEventListener('online', refresh);
+      document.removeEventListener('visibilitychange', refresh);
+    };
   }, [token, expired]);
 
   useEffect(() => {
     if (!chat || !log.current) return;
     const panel = log.current;
-    const nextKey = `${chat.conversation_id}:${chat.messages.length}`;
+    const nextKey = chat.conversation_id + ':' + chat.messages.length + ':' + busy + ':' + chat.language;
     if (nextKey !== threadKey.current) panel.scrollTop = panel.scrollHeight;
     threadKey.current = nextKey;
-  }, [chat]);
+  }, [chat, busy]);
 
   async function update(body: { text?: string; language?: string; message_id?: string }) {
     if (!token || busy || activeSend.current || expired || chat?.control === 'phone') return;
@@ -175,8 +197,19 @@ function App() {
     setBusy(true);
     setError('');
     try {
-      const value = await call(customerApi, { token, body });
+      let value: Chat;
+      try {
+        value = await call(customerApi, { token, body, signal: AbortSignal.timeout(12000) });
+      } catch (reason) {
+        if (!body.message_id || (reason instanceof RequestError && reason.status < 500)) throw reason;
+        // A lost response can follow a successful write. Retry the same message
+        // ID so the server returns its original result without a second booking.
+        setReconnecting(true);
+        await new Promise(resolve => setTimeout(resolve, 600));
+        value = await call(customerApi, { token, body, signal: AbortSignal.timeout(18000) });
+      }
       if (generation === operation.current) {
+        setReconnecting(false);
         setChat(value);
         if (body.text !== undefined) {
           setDraft(current => current.trim() === body.text ? '' : current);
@@ -184,7 +217,13 @@ function App() {
         }
       }
     } catch (reason) {
-      if (generation === operation.current) setError((reason as Error).message);
+      if (generation !== operation.current) return;
+      setReconnecting(false);
+      if (reason instanceof RequestError && reason.status === 404) setExpired(true);
+      else if (body.text && (!(reason instanceof RequestError) || reason.status >= 500)) {
+        setError(ui.failed);
+        setDraft(current => current || body.text || '');
+      } else setError((reason as Error).message);
     } finally {
       activeSend.current = false;
       if (generation === operation.current) setBusy(false);
@@ -221,16 +260,7 @@ function App() {
 
   const readOnly = chat?.read_only;
   const phoneControls = chat?.control === 'phone';
-  const today = new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Kolkata', weekday: 'short' }).format();
-  const suggestion = today === 'Sat'
-    ? { en: 'Day after tomorrow morning', hinglish: 'Parso subah', hi: 'परसों सुबह', ta: 'நாளை மறுநாள் காலை' }[language]
-    : ui.slot;
-  const prompts = chat?.proposal ? [{ label: ui.confirm, text: ui.confirm }]
-    : chat?.status === 'open' ? [{ label: chat.reason === 'ADDRESS_ISSUE' ? 'Use sample address' : chat.reason === 'COD_NOT_READY'
-      ? ui.prepaid : chat.reason === 'CUSTOMER_REFUSED' ? ui.refused : suggestion,
-      text: chat.reason === 'ADDRESS_ISSUE' ? ui.address : chat.reason === 'COD_NOT_READY'
-        ? ui.prepaid : chat.reason === 'CUSTOMER_REFUSED' ? ui.refused : suggestion }]
-    : [];
+  const prompts = [...(chat?.proposal ? [{ label: ui.confirm, text: ui.confirm }] : []), ...(chat?.suggestions || [])];
   const status = ui.statuses[chat?.status as keyof typeof ui.statuses] || '';
 
   return (
@@ -255,6 +285,13 @@ function App() {
             if (!chat?.pairing || chat.pairing.state === 'idle') void pairAction('start');
           }}>{phoneControls ? 'Phone connected' : chat?.pairing?.state === 'requested' ? 'Review phone request' : 'Pair a phone'}</button>
           {chat?.ops_path && <a className="ops-link" href={chat.ops_path} target="_blank" rel="noreferrer">Open in operations ↗</a>}
+          {chat && chat.messages.length > 1 && chat.pairing?.state === 'idle' &&
+            <button type="button" className="demo-reset" aria-label={ui.reset} title={ui.reset}
+              disabled={busy || pairBusy} onClick={() => open(scenario, language)}>
+              <svg width="17" height="17" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M3 4v6h6M3.5 10a9 9 0 1 1 2.1 8.4"/>
+              </svg><span>{ui.reset}</span>
+            </button>}
         </div>
         {chat?.timeline && <details className="demo-timeline" open={showTimeline} onToggle={event => setShowTimeline(event.currentTarget.open)}>
           <summary>Shipment timeline <span>{chat.shipment_label}</span></summary>
@@ -262,7 +299,7 @@ function App() {
             <div>{({
               ndr_opened: 'Failed attempt reported', customer_confirmed: 'Customer confirmed',
               tms_verified: 'Simulated transport update', human_takeover: 'Operator took ownership',
-              human_resolved: 'Operator resolved the case', escalated: 'Needs an operator',
+              human_resolved: 'Operator resolved the case', escalated: 'Needs an operator', assistant_resumed: 'Assistant resumed',
               customer_opted_out: 'Customer opted out', reminder: 'Reminder posted'
             } as Record<string, string>)[event.type] || event.type.replaceAll('_', ' ')}
               {(event.date || event.action) && <small>{[event.action, event.date, event.slot].filter(Boolean).join(' · ')}</small>}
@@ -273,7 +310,7 @@ function App() {
       <section className="chat" aria-label="Customer chat">
         <header className="chat-header">
           <div className="chat-avatar" aria-hidden="true">D</div>
-          <div className="chat-identity"><h2>{ui.mention}</h2><p>{status || (busy ? 'Connecting…' : 'Dellivery')}</p></div>
+          <div className="chat-identity"><h2>{ui.mention}</h2><p>{reconnecting ? ui.reconnect : status || (busy ? 'Connecting…' : 'Dellivery')}</p></div>
           <select aria-label="Language" value={chat?.manual_language ? language : 'auto'} disabled={!chat || busy || phoneControls || expired} onChange={event => {
             const value = event.target.value;
             if (value !== 'auto') setSelectedLanguage(value as Language);
@@ -292,7 +329,9 @@ function App() {
                 <p>{message.text}</p><time dateTime={message.at}>{timestamp.format(new Date(message.at))}</time>
               </article>
             ))}
-            {busy && chat && <p className="waiting" role="status">{ui.waiting}</p>}
+            {busy && chat && <p className="waiting" role="status">{reconnecting ? ui.reconnect : ui.waiting}</p>}
+            {!busy && chat?.status === 'human' && chat.messages.at(-1)?.role === 'customer' &&
+              <p className="waiting received" role="status">{ui.received}</p>}
           </div>
         </div>
         <div className="chat-footer">
@@ -304,11 +343,15 @@ function App() {
               setError('Phone disconnected. Scan a new QR code to reconnect.');
             } catch (reason) { setError((reason as Error).message); }
           }}>Disconnect phone</button>}
-          {error && <div className="error" role="alert">{error} {!chat && <button type="button" onClick={() => open()}>Try again</button>}</div>}
+          {(error || expired) && <div className="error" role="alert">{error || ui.unavailable}
+            {!chat && <button type="button" onClick={() => open(scenario, selectedLanguage, true)}>Try again</button>}
+            {chat && !expired && sendAttempt.current && error === ui.failed && <button type="button" disabled={busy}
+              onClick={() => send(sendAttempt.current?.text || '')}>{ui.retry}</button>}
+          </div>}
           {phoneControls ? <p className="read-only" role="status">The paired phone controls customer replies.</p>
             : readOnly || expired ? <p className="read-only">{ui.readOnly}</p> : <>
-            {chat && <div className="quick-replies" aria-label="Quick replies">
-              {prompts.filter(prompt => chat.practice || chat.reason !== 'ADDRESS_ISSUE' || chat.proposal).map(prompt => (
+            {chat && <div className="quick-replies" key={prompts.map(p => p.label).join('|')} aria-label="Quick replies">
+              {prompts.map(prompt => (
                 <button key={prompt.label} type="button" disabled={busy} onClick={() => send(prompt.text)}>{prompt.label}</button>
               ))}
               {chat.status === 'open' && <button type="button" onClick={() => send(ui.human)} disabled={busy}>{ui.human}</button>}

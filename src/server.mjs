@@ -2,10 +2,11 @@ import { createServer } from 'node:http';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { extname, resolve, sep } from 'node:path';
-import { Agent } from './agent.mjs';
+import { Agent, updateDue } from './agent.mjs';
 import { Store } from './store.mjs';
 import { TmsClient, TmsError } from './tms.mjs';
 import { languages, opening } from './locales.mjs';
+import { suggestions } from './dialogue.mjs';
 import { pathToFileURL } from 'node:url';
 import { PracticeTms, scenarios } from './practice.mjs';
 import { geminiTranslatorFromEnv, providerFromEnv } from './provider.mjs';
@@ -44,6 +45,8 @@ function customerView(c, { desktop = false, now = Date.now(), pairOrigin } = {})
     read_only: c.status === 'opted_out' || c.status === 'closed' || Boolean(c.owner && c.status === 'resolved'),
     status: c.status, messages: c.messages.map(({ role, text, at, author, language }) => ({ role, text, at, author, language })),
     proposal: c.proposal && !c.operation ? c.proposal.type : null,
+    suggestions: suggestions(c, new Date(now)),
+    last_message_id: c.customerMessageIds?.at(-1),
     reason: c.reason,
     paired_device: !desktop && Boolean(c.demo && pairStatus(c, now) === 'paired'),
     control: desktop && c.demo && pairStatus(c, now) === 'paired' ? 'phone' : 'device',
@@ -123,8 +126,10 @@ export function makeServer({ store = new Store(process.env.LOCAL_DATA_DIR || '.l
   const pollTimer = pollKey && !demoOnly ? setInterval(() => { void poll(); }, pollInterval).unref() : null;
   const initialPoll = pollKey && !demoOnly ? setTimeout(() => { void poll(); }, 1000).unref() : null;
   const timer = setInterval(() => {
-    for (const { id, status, operation } of store.all()) {
-      if (locks.has(id) || (!operation && status !== 'open')) continue;
+    const time = agent.now();
+    for (const row of store.all()) {
+      const { id } = row;
+      if (locks.has(id) || !updateDue(row, time)) continue;
       void locked(id, async () => {
         const c = store.get(id);
         await agentFor(c).tick(c);
@@ -216,7 +221,7 @@ export function makeServer({ store = new Store(process.env.LOCAL_DATA_DIR || '.l
             const ids = latest.customerMessageIds ||= [];
             if (!ids.includes(messageId)) {
               ids.push(messageId);
-              await agentFor(latest).turn(latest, text);
+              await agentFor(latest).turn(latest, text, { interactive: true });
             }
           }
           store.save(latest);

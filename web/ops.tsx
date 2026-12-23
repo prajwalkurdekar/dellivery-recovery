@@ -16,7 +16,7 @@ const timelineLabels: Record<string, string> = {
   ndr_opened: 'Failed delivery reported', human_takeover: 'Operator took ownership', human_resolved: 'Operator resolved the case',
   message_agent: 'Assistant message', message_customer: 'Customer message', message_staff: 'Operator reply',
   tms_verified: 'TMS update verified', tms_rejected: 'TMS rejected the update', customer_confirmed: 'Customer confirmed a change',
-  reminder: 'In-chat reminder sent', escalated: 'Escalated to the queue',
+  reminder: 'In-chat reminder sent', escalated: 'Escalated to the queue', assistant_resumed: 'Delivery assistant resumed',
   post_resolution_request: 'Customer requested another change', customer_opted_out: 'Customer opted out'
 };
 type CaseRow = { id: string; awb: string; brand: string; reason: string; language: string; owner?: string;

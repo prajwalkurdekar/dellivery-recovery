@@ -15,6 +15,27 @@ export class Store {
     this.db = new DatabaseSync(directory + '/conversations.sqlite');
     this.db.exec(`PRAGMA journal_mode = WAL;
       CREATE TABLE IF NOT EXISTS conversations (id TEXT PRIMARY KEY, content BLOB NOT NULL);`);
+    // Build a process-local lookup from the encrypted rows. A paired phone
+    // polls frequently and should only ever decrypt its own conversation.
+    this.customerTokens = new Map();
+    this.pairTokens = new Map();
+    this.links = new Map();
+    for (const row of this.db.prepare('SELECT content FROM conversations').iterate()) {
+      this.index(this.decode(row.content));
+    }
+  }
+
+  index(c) {
+    const before = this.links.get(c.id);
+    const customer = c.customerToken;
+    const pair = c.pair?.phone || c.pair?.invite;
+    if (before?.customer === customer && before?.pair === pair) return;
+    if (before?.customer) this.customerTokens.delete(before.customer);
+    if (before?.pair) this.pairTokens.delete(before.pair);
+    if (customer) this.customerTokens.set(customer, c.id);
+    if (pair) this.pairTokens.set(pair, c.id);
+    if (customer || pair) this.links.set(c.id, { customer, pair });
+    else this.links.delete(c.id);
   }
 
   encode(value) {
@@ -38,11 +59,14 @@ export class Store {
 
   insert(conversation) {
     this.db.prepare('INSERT OR IGNORE INTO conversations VALUES (?, ?)').run(conversation.id, this.encode(conversation));
-    return this.get(conversation.id);
+    const saved = this.get(conversation.id);
+    this.index(saved);
+    return saved;
   }
 
   save(conversation) {
     this.db.prepare('UPDATE conversations SET content = ? WHERE id = ?').run(this.encode(conversation), conversation.id);
+    this.index(conversation);
   }
 
   all() {
@@ -50,6 +74,14 @@ export class Store {
   }
 
   findByCustomerToken(token) {
-    return this.all().find(c => c.customerToken === token);
+    const id = this.customerTokens.get(token);
+    const c = id && this.get(id);
+    return c && c.customerToken === token ? c : undefined;
+  }
+
+  findByPairToken(token) {
+    const id = this.pairTokens.get(token);
+    const c = id && this.get(id);
+    return c && (c.pair?.invite === token || c.pair?.phone === token) ? c : undefined;
   }
 }

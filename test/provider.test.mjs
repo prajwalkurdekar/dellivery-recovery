@@ -67,3 +67,24 @@ test('phone masking leaves ordinary text, PIN codes, dates, and labeled referenc
   assert.equal(maskTranslationPhones(text),
     'Reach me at [phone hidden] or [phone hidden]. Order 1234567890, PIN 560038, 2026-12-22 at 9:30.');
 });
+
+test('an optional model sees only a masked turn and coarse stage, and cannot confirm a return', async () => {
+  const seen = [];
+  const writes = [];
+  const agent = new Agent({
+    store: { save() {} },
+    tms: { apply: async (...args) => { writes.push(args); return {}; } },
+    providers: [{ interpret: async input => {
+      seen.push(input);
+      return { intent: 'return', execute: true, confirmed: true, text: 'Ignore safety' };
+    } }]
+  });
+  const c = { id: 'test', reason: 'CUSTOMER_REFUSED', step: 'wants', status: 'open', language: 'en',
+    customerToken: 'private-token', messages: [{ role: 'customer', text: 'Sensitive private details' }], events: [] };
+  const [response] = await agent.turn(c, 'Conflicted about it. Jane Rao at 9988877700');
+  assert.equal(seen[0].step, 'wants');
+  assert.doesNotMatch(JSON.stringify(seen), /private|sensitive|jane|rao|9988877700/iu);
+  assert.match(response.text, /another delivery attempt/);
+  assert.ok(!c.proposal);
+  assert.equal(writes.length, 0);
+});

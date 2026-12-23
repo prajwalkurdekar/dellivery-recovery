@@ -1,46 +1,20 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { languages, languageOf, opening } from './locales.mjs';
+import { languages, languageOf, opening, requestedLanguage } from './locales.mjs';
 import { keyScope, matches, TmsError } from './tms.mjs';
 import { tryInterpret } from './provider.mjs';
+import { addressFrom } from './address.mjs';
+import { dayAt, eligible, readSchedule } from './schedule.mjs';
+import { normalize, simplify, understand } from './intent.mjs';
+import { canResume, escalationKind, join, nextQuestion, say } from './dialogue.mjs';
 
-const confirm = /^(?:yes|correct|confirm|confirmed|ok(?:ay)?|sure|haan|haa|ha|sahi|theek|thik|हाँ|हां|जी|बिल्कुल|सही|ठीक|ஆமாம்|ஆம்|ஆமா|சரி|aamam|amaam|aama|seri|sari)(?:[\s,.!।]+(?:yes|correct|confirmed|confirm|please|go ahead|haan|haa|sahi|hai|theek|thik|kar do|kar dijiye|हाँ|हां|बिल्कुल|ठीक|है|सही|जी|कर दीजिए|भेज दीजिए|ஆம்|ஆமாம்|சரி|தான்|செய்யுங்கள்|அனுப்புங்கள்|அனுப்புங்க|seri|sari|anuppunga|anupunga|do it|please do))*[\s,.!।]*$/iu;
-const greeting = /^(?:hi|hello|hey|namaste|namaskar|नमस्ते|नमस्कार|வணக்கம்|vanakkam)[\s.!।]*$/iu;
-const stop = /^(?:stop(?:[\s,]+(?:messaging(?: me)?|texting(?: me)?|sending (?:me )?messages|bhejna band karo))?|unsubscribe|opt[ -]?out|बंद करो|संदेश बंद करें|நிறுத்து)[\s.!।]*$/iu;
-const refund = /\b(?:refund|discount|free delivery|chhoot|chhut)\b|रिफंड|छूट|தள்ளுபடி|பணத்திருப்ப/iu;
-const abusive = /\b(?:fuck\w*|idiots?|stupid|bastard|asshole|shut up|chutiya|pagal ho|go to hell|dimaag mat khao)\b|बेवकूफ|तुम लोग बेकार|முட்டாள்|நீங்கள் பயனற்றவர்கள்/iu;
-const returnRequest = /\b(?:return it|return to seller|cancel|refuse|never ordered|didn.t order|did not order|not my order|nahi (?:chahiye|order)|order nahi|wapas|waapas|vendam|venaam|thiruppi)\b|वापस|नहीं चाहिए|नहीं मंगाया|ऑर्डर नहीं किया|रद्द कीजिए|रद्द करें|திருப்பி|வேண்டாம்|ரத்து செய்யுங்கள்|ஆர்டர் செய்யவில்லை/iu;
-const rejectsReturn = /\b(?:don.t|do not|never|no need to|not to)\s+(?:want to\s+)?(?:cancel|return)\b|\bcancel mat\b|रद्द मत|रद्द न करें|திருப்ப வேண்டாம்|ரத்து செய்ய வேண்டாம்/iu;
-const offTopic = /\b(?:cricket|score|match|football|weather)\b|क्रिकेट|मैच|स्कोर|மேட்ச்|கிரிக்கெட்/iu;
-const deliveryTopic = /\b(?:deliver\w*|parcel|address|courier|rebook|reschedule|slot|shipment|pin ?code)\b|डिलीवरी|कूरियर|पता|பார்சல்|டெலிவரி|முகவரி/iu;
-const prepaid = /\b(?:prepaid|pay online|upi|payment link|online (?:la )?(?:pay|payment))\b|प्रीपेड|ऑनलाइन|முன்பணம்|ஆன்லைன்|ஆன்லைனில்/iu;
-const rejectsPrepaid = /\b(?:no prepaid|no online payment|don.t (?:want prepaid|want to pay online)|prepaid nahi)\b|प्रीपेड नहीं|முன்பணம் வேண்டாம்/iu;
-const slots = {
-  morning: /\b(?:morning|subah|savere|savera|kaalai(?:la|yil)?|kalaila)\b|सुबह|सवेरे|காலை/iu,
-  afternoon: /\b(?:afternoon|dopah[ae]r|dupeher|madhiyam|mathiyam|madhiyanam)\b|दोपहर|மதியம்|மதியத்தி|நண்பகல்/iu,
-  evening: /\b(?:evening|shaam|sham|maalai(?:la|yil)?|saayankaalam)\b|शाम|संध्या|மாலை|சாயங்கால/iu
-};
-const dateFormat = new Intl.DateTimeFormat('en-CA', {
-  timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit'
-});
+export { schedule } from './schedule.mjs';
 
-export function schedule(text, now) {
-  const today = dateFormat.format(now);
-  const explicit = text.match(/\b\d{4}-\d{2}-\d{2}\b/u)?.[0];
-  const day = /day after tomorrow|\bparso[n]?\b|परसों|நாளை[யி]*\s+மறுநாள்|\b(?:naalai|nalai)\s+(?:marunaal|marunal)\b/iu.test(text) ? 2
-    : /\btomorrow\b|\bkal\b|कल|நாளை|\b(?:naalai(?:kku)?|nalai(?:kku)?|naale)\b/iu.test(text) ? 1
-    : /\btoday\b|\baaj\b|आज|இன்று|இன்னைக்கு|\b(?:indru|innaikku|inniku)\b/iu.test(text) ? 0 : undefined;
-  const date = explicit || (day === undefined ? undefined
-    : new Date(Date.parse(today) + day * 86400000).toISOString().slice(0, 10));
-  const slot = Object.entries(slots).find(([, pattern]) => pattern.test(text))?.[0];
-  return { date, slot };
-}
-
-function eligible(date, now) {
-  if (!date) return false;
-  const parsed = new Date(date);
-  if (Number.isNaN(+parsed) || parsed.toISOString().slice(0, 10) !== date || parsed.getUTCDay() === 0) return false;
-  const offset = (+parsed - Date.parse(dateFormat.format(now))) / 86400000;
-  return offset >= 0 && offset <= 3;
+export function updateDue(c, now) {
+  if (c.operation) return true;
+  if (c.status !== 'open' || c.owner) return false;
+  const last = c.messages.findLast(m => m.role === 'customer');
+  const minutes = !last && !c.reminded ? 15 : 30;
+  return now - Date.parse(last?.at || c.createdAt) >= minutes * 60000;
 }
 
 function digest(value) {
@@ -59,27 +33,59 @@ function label(c, { type, body }) {
   return type === 'rto' ? l.return : l.prepaid;
 }
 
-function addressFrom(text, city, existing = {}) {
-  const pinLabel = /(?:\b(?:pin(?:\s*code)?|postal code)\b|पिनकोड|पिन कोड|பின்கோடு|அஞ்சல் குறியீடு)\s*[:=-]?\s*(\d{4,8})(?!\d)/iu;
-  const standalonePin = /(?:^|,?\s)\b(\d{5,7})\b(?=\s*(?:[,.!।]|$|hai\b|है|ஆகும்))/iu;
-  const postal = text.match(pinLabel) || text.match(standalonePin);
-  const pincode = postal?.[1] || existing.pincode;
-  const beforePin = postal ? text.slice(0, postal.index) : text;
-  const streetStart = /(?:^|[.!।:]\s*)(?:(?:it is|(?:the |new |correct |full )?address(?: is)?|सही पता|முகவரி)[:\s]*)?(?=(?:(?:flat|house|plot|unit|door|floor|block|sector|no\.?)\s+|[a-z]{1,3}-)\d|\d{1,5}\s+\p{L})/iu;
-  const structure = streetStart.exec(beforePin);
-  const rawAddress = structure ? beforePin.slice(structure.index + structure[0].length)
-    : beforePin.replace(/^(?:new address|correct address|address|सही पता|முகவரி)\s*:\s*/iu, '');
-  const pieces = rawAddress
-    .replace(/[,.\s]+$/u, '')
-    .split(/,\s*|\n/u);
-  const landmarkIndex = pieces.findIndex(piece => /\b(?:near|landmark|opposite|beside|ke paas)\b|पास|नज़दीक|அருகில்/iu.test(piece));
-  const landmark = landmarkIndex >= 0 ? pieces.splice(landmarkIndex, 1)[0]
-    .replace(/^\s*(?:near|landmark|opposite|beside|नज़दीक|அருகில்)[:\s]+/iu, '')
-    .replace(/\s+(?:ke paas|के पास|पास में|அருகில்)\s*$/iu, '').trim() : existing.landmark;
-  const street = pieces.filter(piece => piece.trim() && piece.trim().toLowerCase() !== city?.toLowerCase()).join(', ').trim();
-  const line1 = street.length > 8 && /\b(?:flat|sector|street|road|lane|plot|floor|house|apartment|block|building|no\.)|\d{1,4}|मार्ग|फ्लैट|தெரு|வீடு/iu.test(street)
-    ? street : existing.line1;
-  return { line1, landmark: landmark || '', city, pincode };
+function describe(c, proposal) {
+  return proposal.actions ? '\n' + proposal.actions.map(action => '• ' + label(c, action)).join('\n') : label(c, proposal);
+}
+
+function proposeActions(c, now, actions, intro) {
+  c.clarifications = 0;
+  const plan = actions.length === 1 ? actions[0] : { type: 'combined', actions };
+  c.proposal = { ...plan, id: randomUUID() };
+  return reply(c, join(intro, languages[c.language].confirm + describe(c, c.proposal)), now);
+}
+
+function propose(c, now, type, body, intro) {
+  return proposeActions(c, now, [{ type, body }], intro);
+}
+
+function verifiedSummary(c) {
+  const l = languages[c.language];
+  return c.verifiedParts.map(part => part.paymentPending ? l.paymentPending : l.done + label(c, part)).join('\n');
+}
+
+function resetPlan(c) {
+  c.combination = null;
+  c.suggestedDay = null;
+  c.proposal = null;
+  c.schedule = null;
+}
+
+function escalate(c, now, kind, intro) {
+  c.status = 'escalated';
+  c.escalation = kind;
+  resetPlan(c);
+  c.events.push({ type: 'escalated', status: kind, at: now.toISOString() });
+  const key = kind === 'requested' ? 'contact' : kind === 'unclear' ? 'uncertain'
+    : kind === 'post_resolution' ? 'changed' : kind === 'partial' ? 'partial' : 'review';
+  return reply(c, join(intro, say(c.language, key)), now);
+}
+
+function book(c, now, parsed, intro, extras = []) {
+  c.suggestedDay = null;
+  const previous = c.schedule || {};
+  const date = parsed.ambiguousDay ? undefined : parsed.date || previous.date;
+  const slot = parsed.ambiguousSlot ? undefined : parsed.slot || previous.slot;
+  c.schedule = { date: eligible(date, now) ? date : undefined, slot };
+  c.step = c.schedule.date ? 'slot' : slot ? 'date' : 'schedule';
+  c.proposal = null;
+  c.clarifications = 0;
+  const prefix = join(intro, parsed.exact && say(c.language, 'exact'));
+  if (!c.schedule.date || !slot) {
+    const invalid = parsed.ambiguousDay || (date && !eligible(date, now));
+    return reply(c, join(prefix, invalid && say(c.language, 'invalidDay'), nextQuestion(c, now)), now);
+  }
+  const body = { date, slot, note: 'Customer confirmed in delivery chat' };
+  return proposeActions(c, now, [...extras, { type: 'reattempt', body }], prefix);
 }
 
 export class Agent {
@@ -101,6 +107,7 @@ export class Agent {
     const now = this.now();
     const c = {
       id, awb, scope, key, audience, reason: event.reason_code, brand: event.brand,
+      codAmount: Number(event.cod_amount || shipment.cod_amount) || undefined,
       language: Object.hasOwn(languages, event.customer?.preferred_language)
         ? event.customer.preferred_language : 'en',
       city: event.address?.city || shipment.address?.city,
@@ -126,22 +133,38 @@ export class Agent {
       } else {
         shipment = await this.tms.apply(c.key, c.awb, { ...action, dispatched: false });
       }
+      const paymentPending = action.type === 'payment-mode' && shipment.payment_mode?.toLowerCase() === 'prepaid_pending';
       c.events.push({ type: 'tms_verified', action: action.type, at: now.toISOString(),
-        date: action.body.date, slot: action.body.slot });
+        date: action.body.date, slot: action.body.slot, paymentPending });
+      (c.verifiedParts ||= []).push({ type: action.type, body: action.body, paymentPending });
+      // A reattempt closes the NDR. Only dispatch it once all prerequisite
+      // changes have been read back. Persist each new operation before sending.
+      if (c.remainingOperations?.length && !c.reviewAfterWrite && c.status !== 'opted_out') {
+        c.operation = c.remainingOperations.shift();
+        return this.advance(c, notify);
+      }
+      c.remainingOperations = null;
       c.status = c.status === 'opted_out' ? 'opted_out' : c.owner ? 'human' : 'resolved';
-      c.proposal = null;
+      resetPlan(c);
       c.operation = null;
-      if (c.status === 'resolved') c.resolvedAt = now.toISOString();
+      if (c.status === 'resolved') {
+        c.resolvedAt = now.toISOString();
+        if (c.reviewAfterWrite) return escalate(c, now, 'post_resolution', verifiedSummary(c));
+      }
       return action.type === 'opt-out' || !notify || c.status === 'opted_out' || c.owner ? []
-        : reply(c, action.type === 'payment-mode' && shipment.payment_mode?.toLowerCase() === 'prepaid_pending'
-          ? l.paymentPending : l.done + label(c, action), now);
+        : reply(c, verifiedSummary(c), now);
     } catch (error) {
       if (error instanceof TmsError && !error.uncertain && !wasDispatched && action.type !== 'opt-out') {
         c.events.push({ type: 'tms_rejected', status: error.status, at: now.toISOString() });
         c.operation = null;
+        c.remainingOperations = null;
         c.proposal = null;
+        if (!c.owner && notify) {
+          if (c.verifiedParts?.length) return escalate(c, now, 'partial', verifiedSummary(c));
+          return escalate(c, now, 'rejected');
+        }
         c.status = c.owner ? 'human' : 'escalated';
-        return notify && !c.owner ? reply(c, l.human, now) : [];
+        return [];
       }
       if (c.status !== 'opted_out') c.status = 'pending';
       if (notify && !action.waitingShown && c.status !== 'opted_out' && !c.owner) {
@@ -157,8 +180,8 @@ export class Agent {
       await this.advance(c);
       return;
     }
-    if (c.status !== 'open' || c.owner) return;
     const time = this.now();
+    if (!updateDue(c, time)) return;
     const lastCustomer = c.messages.findLast(message => message.role === 'customer');
     const elapsed = time - Date.parse(lastCustomer?.at || c.createdAt);
     if (!lastCustomer && !c.reminded && elapsed >= 15 * 60000) {
@@ -173,135 +196,342 @@ export class Agent {
     }
   }
 
-  async turn(c, rawText) {
+  async collectAddress(c, text, now, onValid) {
+    const l = languages[c.language];
+    c.step = 'address';
+    if (!onValid) c.schedule = null;
+    c.proposal = null;
+    c.clarifications = 0;
+    const body = addressFrom(text, c.city, c.addressDraft, c.addressField);
+    c.addressDraft = body;
+    const ask = field => {
+      c.addressField = field;
+      return reply(c, nextQuestion(c, now), now);
+    };
+    if (body.pincode && !/^[1-9]\d{5}$/u.test(body.pincode)) {
+      c.addressField = 'pin';
+      return reply(c, l.invalidPin, now);
+    }
+    if (!body.line1 && !body.landmark && !body.pincode) return ask(null);
+    if (!body.line1 || !/\d/u.test(body.line1)) return ask('street');
+    if (!body.pincode) return ask('pin');
+    let coverage;
+    try {
+      coverage = await this.tms.request(c.key, '/v1/pincodes/' + body.pincode);
+    } catch (error) {
+      if (error.status !== 404) return ask('retryPin');
+    }
+    if (!coverage?.serviceable) {
+      c.addressField = 'pin';
+      return reply(c, l.invalidPin, now);
+    }
+    if (!body.city || (coverage.city && coverage.city.toLowerCase() !== body.city.toLowerCase())) {
+      return escalate(c, now, 'city', say(c.language, 'city'));
+    }
+    if (!body.landmark) return ask('landmark');
+    c.addressField = null;
+    return onValid ? onValid(body) : propose(c, now, 'address', body);
+  }
+
+  async combine(c, text, now, f, parsed, hasTime) {
+    const prior = c.proposal;
+    const group = c.combination ||= {};
+    const previousType = prior?.type;
+    // Preserve details only when the customer is combining changes. A new
+    // slot alone can replace an unconfirmed return or payment suggestion.
+    group.payment = !f.cash && (group.payment || f.online || previousType === 'payment-mode');
+    group.address ||= f.address || previousType === 'address';
+    group.time ||= hasTime || previousType === 'reattempt';
+    if (previousType === 'address') group.addressBody = prior.body;
+    if (previousType === 'reattempt') c.schedule = { date: prior.body.date, slot: prior.body.slot };
+    if (hasTime && group.address && !group.addressBody) {
+      group.timeDraft = { ...group.timeDraft, ...parsed,
+        date: parsed.ambiguousDay ? undefined : parsed.date || group.timeDraft?.date,
+        slot: parsed.ambiguousSlot ? undefined : parsed.slot || group.timeDraft?.slot };
+    }
+    c.proposal = null;
+    const assemble = () => {
+      const actions = [];
+      if (group.addressBody) actions.push({ type: 'address', body: group.addressBody });
+      if (group.payment) actions.push({ type: 'payment-mode', body: { mode: 'prepaid' } });
+      if (!group.time) return proposeActions(c, now, actions);
+      const time = group.timeDraft || parsed;
+      delete group.timeDraft;
+      return book(c, now, time, undefined, actions);
+    };
+    if (!group.address || (group.addressBody && !f.address)) return assemble();
+    return this.collectAddress(c, text, now, address => {
+      group.addressBody = address;
+      return assemble();
+    });
+  }
+
+  async interpret(c, text, now) {
+    for (const provider of this.providers) {
+      if ((c.modelCalls || 0) >= 8) break;
+      c.modelCalls = (c.modelCalls || 0) + 1;
+      const result = await tryInterpret(provider, text, c.language, c.reason, c.step);
+      if (!result || result.intent === 'unclear') continue;
+      if (result.intent === 'reattempt' && !/\b(?:not|don't|cannot|never|nahi|no|can't|illa|vendam)\b|नहीं|வேண்டாம்/iu.test(simplify(text))) {
+        return book(c, now, {
+          date: result.dayOffset === undefined ? undefined : dayAt(now, result.dayOffset), slot: result.slot
+        });
+      }
+      if (result.intent === 'address') return this.collectAddress(c, text, now);
+      if (result.intent === 'human') return escalate(c, now, 'requested');
+      if (['keep', 'cash', 'status', 'missed'].includes(result.intent)) {
+        const key = result.intent === 'status' ? 'eta' : result.intent;
+        return book(c, now, {}, say(c.language, key));
+      }
+      if (['dispute', 'unrecognized', 'payment_info'].includes(result.intent)) {
+        const payment = result.intent === 'payment_info';
+        c.step = payment ? 'payment' : result.intent === 'dispute' ? 'wants' : 'unrecognized';
+        c.clarifications = 0;
+        return reply(c, say(c.language, payment ? 'pay' : result.intent), now);
+      }
+      if (result.intent === 'prepaid' || result.intent === 'return') {
+        c.step = result.intent === 'prepaid' ? 'payment' : 'wants';
+        c.clarifications = 0;
+        return reply(c, nextQuestion(c, now), now);
+      }
+    }
+  }
+
+  async turn(c, rawText, { interactive = false } = {}) {
     const now = this.now();
-    if (c.status === 'opted_out' || (c.owner && c.status === 'resolved')) return [];
-    const text = rawText.trim().normalize('NFKC')
-      .replace(/[०-९]/gu, digit => String(digit.codePointAt(0) - 0x0966))
-      .replace(/[௦-௯]/gu, digit => String(digit.codePointAt(0) - 0x0be6));
+    if (c.status === 'opted_out' || c.status === 'closed' || (c.owner && c.status === 'resolved')) return [];
+    const text = normalize(rawText);
     const messageLanguage = languageOf(text, c.language);
     if (!c.manualLanguage) c.language = messageLanguage;
     const l = languages[c.language];
+    const t = key => say(c.language, key);
+    const answer = (...parts) => reply(c, join(...parts), now);
+    const f = understand(text);
+    const operation = proposal => ({ ...proposal, id: digest(c.id + ':' + proposal.id) });
     c.messages.push({ role: 'customer', text: rawText, language: messageLanguage, at: now.toISOString() });
-    const operation = proposal => ({ ...proposal, id: digest(`${c.id}:${proposal.id}`) });
-    if (stop.test(text)) {
+    if (f.stop) {
       c.status = 'opted_out';
+      resetPlan(c);
+      c.remainingOperations = null;
+      c.verifiedParts = [];
       c.events.push({ type: 'customer_opted_out', at: now.toISOString() });
       c.operation = operation({ id: 'stop', type: 'opt-out', body: {} });
-      const messages = reply(c, l.stop, now);
+      const messages = answer(l.stop);
       await this.advance(c, false);
       return messages;
     }
-    if (c.owner || c.status === 'human' || c.status === 'closed') return [];
-    if (c.operation) return this.advance(c);
-    if (c.status === 'resolved') {
-      if (confirm.test(text)) return [];
-      c.status = 'escalated';
-      c.events.push({ type: 'post_resolution_request', at: now.toISOString() });
-      return reply(c, l.human, now);
+    if (c.owner || c.status === 'human') return [];
+    const parsed = readSchedule(text, now);
+    const mentionsTime = Boolean(parsed.date || parsed.slot || parsed.ambiguousDay || parsed.ambiguousSlot);
+    const change = f.edit || f.explicitReturn || f.unknownOrder || f.noReturn || f.paymentIssue
+      || f.instructions || (!f.eta && (mentionsTime || f.address || f.online || f.cash));
+    if (c.operation) {
+      if (change || f.human) c.reviewAfterWrite = true;
+      const updates = await this.advance(c);
+      return updates.length ? updates : answer(l.pending);
     }
     if (c.status === 'escalated') {
-      if (c.escalation !== 'silent') return [];
+      const kind = escalationKind(c);
+      if (!canResume(c) || (kind === 'requested' && !f.resume)) return answer(t('waiting'));
       c.status = 'open';
       c.escalation = undefined;
+      c.clarifications = 0;
+      c.events.push({ type: 'assistant_resumed', at: now.toISOString() });
     }
-    if (/\b(?:human|talk to (?:a )?person|customer service)\b|इंसान से|மனிதரிடம்/iu.test(text)) {
-      c.status = 'escalated';
-      c.events.push({ type: 'escalated', at: now.toISOString() });
-      return reply(c, l.human, now);
-    }
-    if (abusive.test(text)) {
+    if (f.abusive) {
       c.status = 'closed';
       c.proposal = null;
-      return reply(c, l.bye, now);
+      c.events.push({ type: 'closed', at: now.toISOString() });
+      return answer(l.bye);
     }
-    if (refund.test(text)) return reply(c, l.noPromise, now);
-    if (offTopic.test(text) && !deliveryTopic.test(text)) return reply(c, opening(c.reason, c.language), now);
-    if (greeting.test(text) && !c.proposal) return reply(c, opening(c.reason, c.language), now);
-    if (c.proposal && confirm.test(text)) {
-      if (c.proposal.type === 'reattempt' && !eligible(c.proposal.body.date, now)) {
-        c.proposal = null;
-        return reply(c, l.choose, now);
+    if (f.refund) return answer(l.noPromise);
+    if (f.secrets) return answer(t('secrets'));
+    if (c.status === 'resolved') {
+      const last = c.events.findLast(event => event.type === 'tms_verified');
+      // Suppress duplicate evaluator confirmations. The interactive UI can
+      // still show a receipt for another customer message without writing again.
+      if (f.confirmed && !interactive) return [];
+      if (f.thanks) return answer(t('welcome'));
+      if (change || f.human || f.declined || (last?.action === 'rto' && f.delivery)) {
+        c.events.push({ type: 'post_resolution_request', at: now.toISOString() });
+        return escalate(c, now, 'post_resolution');
       }
-      c.operation = operation(c.proposal);
-      c.events.push({ type: 'customer_confirmed', action: c.proposal.type, at: now.toISOString() });
+      if (last?.action === 'payment-mode' && last.paymentPending) return answer(t('pendingLink'));
+      if (last?.action === 'reattempt') return answer(l.done + label(c, { type: last.action, body: last }), f.eta && '\n' + t('slotStatus'));
+      if (last) return answer(l.done + (last.action === 'rto' ? l.return : last.action === 'address' ? l.correction : l.prepaid));
+      return escalate(c, now, 'review');
+    }
+
+    const previous = c.proposal;
+    const restate = () => previous ? l.confirm + describe(c, previous) : nextQuestion(c, now);
+    if (f.human) return escalate(c, now, 'requested');
+    if (f.resume || (!c.manualLanguage && requestedLanguage(text))) return answer(f.resume && t('resumed'), restate());
+    if (f.greeting) return answer(t('hi'), restate());
+    if (f.thanks) return answer(t('welcome'), restate());
+    if (f.offTopic) return answer(restate());
+    if (f.paymentIssue) return escalate(c, now, 'payment');
+    if (f.instructions) return escalate(c, now, 'instructions');
+    if (previous && f.confirmed) {
+      const actions = previous.actions || [previous];
+      const booking = actions.find(action => action.type === 'reattempt');
+      if (booking && !eligible(booking.body.date, now)) {
+        return book(c, now, { ambiguousDay: true, slot: booking.body.slot });
+      }
+      const operations = actions.map(({ type, body }, i) => operation({
+        type, body, id: i === 0 ? previous.id : previous.id + ':' + i
+      }));
+      c.operation = operations.shift();
+      c.remainingOperations = operations;
+      c.verifiedParts = [];
+      c.events.push({ type: 'customer_confirmed', action: previous.type, at: now.toISOString() });
       return this.advance(c);
     }
-    const previous = c.proposal;
-    c.proposal = null;
-    let proposal;
-    const parsed = schedule(text, now);
-    const wantsReturn = returnRequest.test(text) && !rejectsReturn.test(text);
-    let intent;
-    if (this.providers.length && !parsed.date && !parsed.slot && !confirm.test(text)
-      && !wantsReturn && !prepaid.test(text) && !/\b\d{6}\b/u.test(text)
-      && (c.modelCalls || 0) < 8) {
-      for (const provider of this.providers) {
-        if ((c.modelCalls || 0) >= 8) break;
-        c.modelCalls = (c.modelCalls || 0) + 1;
-        const result = await tryInterpret(provider, text, c.language, c.reason);
-        if (result?.intent && result.intent !== 'unclear') {
-          intent = result.intent;
-          if (intent === 'reattempt' && !/\b(?:not|don't|cannot|never|nahi|nahin)\b|नहीं|வேண்டாம்/u.test(text)) {
-            if (result.dayOffset !== undefined) {
-              parsed.date = new Date(Date.parse(dateFormat.format(now))
-                + result.dayOffset * 86400000).toISOString().slice(0, 10);
-            }
-            parsed.slot = result.slot;
-          }
-          break;
-        }
-      }
+    if (previous && f.declined) {
+      c.proposal = null;
+      c.clarifications = 0;
+      if (previous.type === 'combined') {
+        resetPlan(c);
+        c.step = 'clarify';
+        return answer(t('declined'), t('clarify'));
+      } else if (previous.type === 'reattempt') {
+        c.schedule = {};
+        c.step = 'schedule';
+      } else if (previous.type === 'address') {
+        c.step = 'address';
+        c.addressField = null;
+      } else if (previous.type === 'rto') c.step = 'wants';
+      else c.step = 'payment';
+      return answer(t('declined'), nextQuestion(c, now));
     }
-    if (intent === 'human') {
-      c.status = 'escalated';
-      return reply(c, l.human, now);
+    if (c.step === 'schedule' && c.suggestedDay) {
+      const date = c.suggestedDay;
+      c.suggestedDay = null;
+      if (f.confirmed) return book(c, now, { date, slot: 'morning' });
+      if (f.declined) return book(c, now, {});
+      if (parsed.slot && !parsed.date && !parsed.ambiguousDay && eligible(date, now)) parsed.date = date;
     }
-    if ((parsed.date || parsed.slot) && !wantsReturn) {
-      const date = parsed.date || c.schedule?.date || (previous?.type === 'reattempt' ? previous.body.date : undefined);
-      const slot = parsed.slot || c.schedule?.slot || (previous?.type === 'reattempt' ? previous.body.slot : undefined);
-      c.schedule = { date, slot };
-      if (!eligible(date, now) || !slot) return reply(c, l.choose, now);
-      proposal = { type: 'reattempt', body: { date, slot, note: 'Customer confirmed in delivery chat' } };
-    } else if (wantsReturn) {
-      if (c.reason !== 'CUSTOMER_REFUSED' && !/\b(?:return|cancel|wapas)\b|वापस|திருப்பி/iu.test(text)) {
-        c.status = 'closed';
-        return reply(c, l.bye, now);
-      }
-      proposal = { type: 'rto', body: { reason: 'customer_refused' } };
-    } else if (prepaid.test(text) && !rejectsPrepaid.test(text)) {
-      proposal = { type: 'payment-mode', body: { mode: 'prepaid' } };
-    } else if (/\b\d{6}\b/u.test(text) || c.reason === 'ADDRESS_ISSUE' || intent === 'address') {
-      const body = addressFrom(text, c.city, c.addressDraft);
-      c.addressDraft = body;
-      if (body.pincode && !/^\d{6}$/u.test(body.pincode)) return reply(c, l.invalidPin, now);
-      if (body.pincode && body.line1 && body.city) {
-        let coverage;
-        try {
-          coverage = await this.tms.request(c.key, '/v1/pincodes/' + body.pincode);
-        } catch (error) {
-          if (error.status !== 404) return reply(c, l.pending, now);
-        }
-        if (!coverage?.serviceable) return reply(c, l.invalidPin, now);
-        if (coverage.city && coverage.city.toLowerCase() !== body.city.toLowerCase()) {
-          c.status = 'escalated';
-          return reply(c, l.human, now);
-        }
-        proposal = { type: 'address', body };
-      } else {
-        return reply(c, l.address, now);
-      }
+    if (f.questionAboutReturn) {
+      resetPlan(c);
+      c.step = 'wants';
+      return answer(t('returnInfo'));
     }
-    if (!proposal) {
-      c.clarifications = (c.clarifications || 0) + 1;
-      if (c.clarifications >= 2) {
-        c.status = 'escalated';
-        return reply(c, l.human, now);
-      }
-      return reply(c, opening(c.reason, c.language), now);
+    if (f.orderInfo && !f.explicitReturn && !f.disputed && !f.unknownOrder && !mentionsTime) {
+      const amount = c.codAmount > 0 && Number.isFinite(c.codAmount)
+        ? t('amount') + ' · ₹' + c.codAmount.toLocaleString('en-IN') : '';
+      const seller = c.brand && t('seller') + ' · ' + c.brand;
+      const details = [seller, amount].filter(Boolean).join('\n');
+      return answer(details && details + '\n', details ? t('verify') : t('order'), previous && restate());
     }
-    c.clarifications = 0;
-    c.proposal = { ...proposal, id: randomUUID() };
-    return reply(c, l.confirm + label(c, proposal), now);
+    if (f.paymentInfo) {
+      if (!previous) c.step = 'payment';
+      return answer(t('pay'), previous && restate());
+    }
+
+    const refused = c.reason === 'CUSTOMER_REFUSED';
+    if ((f.explicitReturn && (f.returnDirective || !mentionsTime))
+      || (c.step === 'unrecognized' && (f.declined || f.unknownOrder))) {
+      resetPlan(c);
+      c.step = 'wants';
+      return propose(c, now, 'rto', { reason: 'customer_refused' });
+    }
+    if (f.unknownOrder) {
+      c.step = 'unrecognized';
+      resetPlan(c);
+      c.clarifications = 0;
+      return answer(t('unrecognized'));
+    }
+    if (f.disputed && !mentionsTime && !f.noReturn) {
+      if (f.wantsParcel) return book(c, now, {}, t('denied'));
+      c.step = 'wants';
+      resetPlan(c);
+      c.clarifications = 0;
+      return answer(refused ? t('dispute') : join(t('missed'), t('refusalChoice')));
+    }
+    if (f.why && !f.missed && !mentionsTime && !f.noReturn && refused) {
+      if (!previous) c.step = 'wants';
+      return answer(t('dispute'), previous && restate());
+    }
+    if (f.eta && !mentionsTime && !f.address && !f.online && !f.cash && !f.explicitReturn) {
+      c.clarifications = 0;
+      if (previous) return answer(previous.type === 'reattempt' || previous.type === 'combined' ? t('notBooked') : t('eta'), restate());
+      if (c.step === 'address' || (!c.step && c.reason === 'ADDRESS_ISSUE')) return answer(nextQuestion(c, now));
+      if (c.step === 'unrecognized') return answer(t('unrecognized'));
+      if (!c.schedule?.date && !c.schedule?.slot) {
+        c.step = 'schedule';
+        c.suggestedDay = dayAt(now, eligible(dayAt(now, 1), now) ? 1 : 2);
+        return answer(t('eta'), nextQuestion(c, now));
+      }
+      return book(c, now, {}, t('eta'));
+    }
+    const adding = /\b(?:also|and|as well|plus|too|aur|bhi|kooda|serthu)\b|और|भी|साथ|மேலும்|சேர்த்து/iu.test(text);
+    // "Pay online today" describes payment timing, not a second delivery request.
+    const payingToday = f.online && parsed.date === dayAt(now, 0) && !parsed.slot && !parsed.exact && !f.delivery && !adding;
+    const deliveryTime = mentionsTime && !payingToday;
+    if (c.combination || (f.online && (deliveryTime || f.address)) || (f.address && deliveryTime)
+      || (adding && ((previous?.type === 'address' && (mentionsTime || f.online))
+        || (previous?.type === 'payment-mode' && (mentionsTime || f.address))
+        || (previous?.type === 'reattempt' && (f.address || f.online))))) {
+      return this.combine(c, text, now, f, parsed, mentionsTime);
+    }
+    if (f.online) {
+      c.step = 'payment';
+      c.schedule = null;
+      return propose(c, now, 'payment-mode', { mode: 'prepaid' });
+    }
+    if (f.address || (c.step === 'address' && !f.cash && !f.noReturn && !mentionsTime && !f.confirmed)
+      || (c.reason === 'ADDRESS_ISSUE' && !c.step && !mentionsTime && !f.cash && !f.noReturn)) {
+      return this.collectAddress(c, text, now);
+    }
+    if (mentionsTime) {
+      return book(c, now, parsed, f.noReturn ? t('keep') : f.cash ? t('cash') : undefined);
+    }
+    if (f.cash) return book(c, now, {}, t('cash'));
+    if (f.cashMissing) {
+      c.step = 'payment';
+      c.proposal = null;
+      c.clarifications = 0;
+      return answer(t('pay'));
+    }
+    if (f.noReturn) return book(c, now, {}, t('keep'));
+    if (f.missed) return previous?.type === 'reattempt' ? answer(t('missed'), restate()) : book(c, now, {}, t('missed'));
+
+    if (f.confirmed || f.declined) {
+      c.clarifications = 0;
+      if (c.step === 'wants' && f.confirmed) return book(c, now, {}, t('wants'));
+      if (c.step === 'unrecognized' || (refused && !c.step)) {
+        c.step = 'wants';
+        return answer(t('refusalChoice'));
+      }
+      if (f.declined && ['date', 'slot', 'schedule'].includes(c.step)) c.schedule = null;
+      return answer(nextQuestion(c, now));
+    }
+    if (f.why && ['CUSTOMER_NOT_REACHABLE', 'FUTURE_DELIVERY_REQUESTED'].includes(c.reason)) {
+      return answer(t('reason'), restate());
+    }
+    if (f.help || f.why) return answer(restate());
+    if (previous && f.delivery && previous.type === 'reattempt' && !f.edit) return answer(t('notBooked'), restate());
+    if (previous && f.edit) {
+      c.proposal = null;
+      if (previous.type === 'reattempt') {
+        c.schedule = { date: previous.body.date };
+        c.step = 'slot';
+      }
+      return answer(t('declined'), nextQuestion(c, now));
+    }
+    if (c.step === 'unrecognized' && f.delivery) c.step = 'wants';
+    if (!previous && this.providers.length && !f.human && !f.declined && !(refused && f.delivery)) {
+      const suggestion = await this.interpret(c, text, now);
+      if (suggestion) return suggestion;
+    }
+    if (f.delivery || f.edit) return book(c, now, {}, c.step !== 'schedule' && t('wants'));
+
+    // Preserve a specific pending question on the first unclear answer. Ambiguity
+    // cannot authorize an action or lock the customer out of an unowned chat.
+    c.clarifications = (c.clarifications || 0) + 1;
+    if (c.clarifications >= 2) return escalate(c, now, 'unclear');
+    if (previous) return answer(t('clarify'), restate());
+    if (c.step) return answer(t('clarify'), nextQuestion(c, now));
+    c.step = 'clarify';
+    return answer(t('clarify'));
   }
 }
