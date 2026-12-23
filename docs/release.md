@@ -13,6 +13,12 @@ docker run --rm --name dellivery-practice -p 127.0.0.1:8080:8080 \
 
 Open the landing page on port 8080 and try the sample shipment. For two devices, open the same reachable HTTPS origin on the laptop and scan its QR code. Keep the practice data volume separate from the evaluator environment.
 
+## Railway deployment
+
+The Railway configuration selects the repository Dockerfile and checks `/health`. Create a single service, attach a volume at `/data`, and generate its HTTPS domain. Deploy from a clean checkout of the reviewed commit with `railway up` so local credentials and pilot files stay outside the upload. The Free plan has a monthly usage limit and idle sleep, so check account eligibility, the available allowance and the timer behavior before relying on it for judging. [Railway Free plan](https://docs.railway.com/pricing/free-plan) · [Volume setup](https://docs.railway.com/volumes)
+
+A [Cloudflare Quick Tunnel](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/) can preview the practice flow on another network. It depends on the local process and provides a temporary URL. Use a hosted HTTPS domain for the submission and verify the judge routes there.
+
 ## Judge-facing release
 
 1. Build the selected commit. Deploy it with a separate persistent volume. Keep tokens in host secrets. Set `ENABLE_EVAL_HOOKS=true` for judging and use `DEMO_ONLY=false` so the evaluator can use its own sandbox key. A default tenant is optional for the two evaluation hooks. Use sample data on public guest paths.
