@@ -16,6 +16,8 @@
     "test:sandbox:languages": "node scripts/language-sandbox-check.mjs"
   },
   "dependencies": {
+    "@fontsource-variable/plus-jakarta-sans": "5.3.1",
+    "lucide-react": "1.96.0",
     "qrcode": "^1.5.4",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"

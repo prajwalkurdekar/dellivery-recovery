@@ -1,6 +1,8 @@
 # Contest release
 
-The Railway release at [dellivery-production.up.railway.app](https://dellivery-production.up.railway.app) runs [commit 36cd859](https://github.com/prajwalkurdekar/dellivery-recovery/commit/36cd859). The [build and test run](https://github.com/prajwalkurdekar/dellivery-recovery/actions/runs/51372694887) passed. See the [chat checks](chat-checks.md) for multilingual scenarios and expected replies.
+The [hosted pilot](https://dellivery-production.up.railway.app) includes the multilingual recovery changes from [commit 36cd859](https://github.com/prajwalkurdekar/dellivery-recovery/commit/36cd859). Its [build and test run](https://github.com/prajwalkurdekar/dellivery-recovery/actions/runs/51372694887) passed. See the [chat checks](chat-checks.md) for multilingual scenarios and expected replies.
+
+For a landing page release, check each language and scenario combination. Confirm and reset the sample chat, verify that its timeline follows the selection and check that the preview makes no API calls. Then open a practice chat and the operations dashboard. The [landing page browser tests](../browser-tests/landing.spec.ts) cover these interactions.
 
 The public demo completed the disputed-refusal flow in English, Hinglish, Hindi and Tamil. A paired browser session survived redeployment and a repeated message ID preserved one copy of the message. The public evaluation routes produced a single corrected booking after concurrent confirmations. A separate Hindi request switched payment mode and scheduled a new attempt, with payment still pending. These checks used synthetic shipments and phone-sized browsers. The initial release also verified employee sign-in, staff queue access and guest isolation. Credentials and sandbox keys stay outside Git.
 

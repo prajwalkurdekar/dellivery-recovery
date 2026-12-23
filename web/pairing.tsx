@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import QRCode from 'qrcode';
 import { requestJson, RequestError } from './client';
+import './pairing.css';
 
 export type PairInfo = {
   state: 'idle' | 'offered' | 'requested' | 'paired'; origin?: string; path?: string; code?: string; expires_at?: number;

@@ -1,0 +1,24 @@
+.pair-primary {
+  display: inline-flex; align-items: center; justify-content: center; gap: 13px;
+  color: #effbe3; background: #173b2d; border: 1px solid #173b2d; border-radius: 10px;
+  min-height: 47px; padding: 9px 15px; font-weight: 700; text-decoration: none;
+}
+.pair-dialog, .phone-pair-screen section {
+  color: #17332a; background: #f9fcf4; border: 1px solid #d0ddcd; border-radius: 16px;
+  padding: 17px; width: min(100% - 24px, 420px);
+}
+.pair-dialog::backdrop { background: #13261ec2; }
+.pair-dialog header { display: flex; justify-content: space-between; align-items: start; gap: 12px; }
+.pair-dialog header button { width: 44px; height: 44px; border-radius: 9px; font-size: 22px; background: #f5f8ef; border: 1px solid #c8d7c7; }
+.pair-dialog .eyebrow { margin: 0 0 4px; }
+.pair-dialog h2 { margin: 0; font-size: 25px; }
+.pair-dialog p, .phone-pair-screen p { line-height: 1.5; }
+.pair-qr { display: block; margin: 4px auto; width: min(100%, 244px); height: auto; border-radius: 9px; }
+.pair-code { padding: 8px; background: #e9f4e3; border-radius: 9px; text-align: center; color: #1a5137; font: 700 28px/1.5 system-ui; letter-spacing: .18em; margin: 12px 0; }
+.pair-link { display: inline-flex; min-height: 44px; align-items: center; color: #285c44; }
+.pair-secondary { background: #f3f7ee; color: #1b4934; border: 1px solid #bacfba; border-radius: 9px; padding: 7px 12px; min-height: 44px; }
+.pair-buttons { display: flex; gap: 8px; flex-wrap: wrap; }
+.pair-note { font-size: 13px; color: #4e6656; }
+.pair-error { color: #802c23; }
+.phone-pair-screen { min-height: 100dvh; display: grid; align-content: center; justify-items: center; gap: 18px; padding: 12px 0; }
+.phone-pair-screen h1 { font-size: 33px; line-height: 1.1; margin: 8px 0; letter-spacing: -.045em; }

@@ -6,7 +6,11 @@ for (const width of [320, 390, 1280]) {
   test(`landing and instant demo at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 740 });
     await page.goto('/');
-    await expect(page.getByRole('heading', { name: /Missed delivery.*Another chance/i })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: /Fewer returns.*More deliveries/i })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Try the live demo' })).toBeInViewport();
+    await expect(page.getByRole('link', { name: 'Open dashboard' })).toBeInViewport();
+    const courier = page.getByRole('img', { name: /courier riding/ });
+    await expect.poll(() => courier.evaluate(image => (image as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
     const asset = await page.request.get('/demo-hero.webp');
     expect(asset.headers()['content-type']).toBe('image/webp');

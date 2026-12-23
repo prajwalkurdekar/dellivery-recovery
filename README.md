@@ -2,7 +2,7 @@
 
 An AccioJob contest pilot for recovering failed cash-on-delivery shipments. This revision includes a responsive customer chat, a multilingual delivery agent, an operations dashboard and a local API backed by the Dellivery sandbox.
 
-[Open the hosted Dellivery demo](https://dellivery-production.up.railway.app) to try the practice chat, QR pairing and the operations workspace.
+[Open Dellivery](https://dellivery-production.up.railway.app) and choose a language below the demo button. Pick one of five illustrated scenarios to open a practice chat in that language. The [How it works example](https://dellivery-production.up.railway.app/#workflow) lets you confirm a delivery slot and see the sample timeline change on the same page. That example runs in the browser without creating a shipment.
 
 Try [a disputed refusal in Hinglish](https://dellivery-production.up.railway.app/demo?scenario=refused&language=hinglish). Follow the [multilingual chat checks](docs/chat-checks.md) to test informal replies, scheduling, address corrections, payment changes, staff handoff and interrupted connections. You can switch language mid-chat. The assistant remembers preferences for this shipment and asks for confirmation before a transport change.
 
