@@ -8,7 +8,7 @@ import { TmsClient, TmsError } from './tms.mjs';
 import { languages } from './locales.mjs';
 import { pathToFileURL } from 'node:url';
 import { PracticeTms, scenarios } from './practice.mjs';
-import { providerFromEnv } from './provider.mjs';
+import { geminiTranslatorFromEnv, providerFromEnv } from './provider.mjs';
 import { createOps } from './ops.mjs';
 
 function send(response, status, data) {
@@ -66,6 +66,7 @@ async function servePage(path, response) {
 
 export function makeServer({ store = new Store(process.env.LOCAL_DATA_DIR || '.local'), tms = new TmsClient(), now, providers =
   [providerFromEnv('AI_PRIMARY'), providerFromEnv('AI_BACKUP')].filter(Boolean),
+  translationProviders = [geminiTranslatorFromEnv(), ...providers].filter(Boolean),
   evalEnabled = process.env.ENABLE_EVAL_HOOKS === 'true', accounts,
   pollKey = process.env.TMS_SANDBOX_KEY, pollInterval = 60000 } = {}) {
   const agent = new Agent({ store, tms, now, providers });
@@ -82,7 +83,7 @@ export function makeServer({ store = new Store(process.env.LOCAL_DATA_DIR || '.l
       if (locks.get(id) === current) locks.delete(id);
     }
   };
-  const ops = createOps({ store, practice, locked, providers, accounts, now: agent.now, operationalKey: pollKey });
+  const ops = createOps({ store, practice, locked, providers: translationProviders, accounts, now: agent.now, operationalKey: pollKey });
   let pollPage = 1;
   let polling = false;
   const poll = async () => {

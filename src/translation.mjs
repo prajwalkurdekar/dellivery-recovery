@@ -20,8 +20,8 @@ export async function translate(text, from, to, providers) {
     if (!provider.translate) continue;
     try {
       const result = await provider.translate({ text, from, to });
-      if (typeof result === 'string' && result.trim() && result.length <= 3000) {
-        return { text: result.trim(), source: 'provider' };
+      if (typeof result?.text === 'string' && result.text.trim() && result.text.length <= 3000) {
+        return { text: result.text.trim(), source: 'provider', redacted: Boolean(result.redacted) };
       }
     } catch {
       // Preserve the original and let staff retry or write a manual translation.

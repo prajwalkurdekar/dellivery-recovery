@@ -27,7 +27,7 @@ type CaseDetail = CaseRow & {
 };
 type Queue = { cases: CaseRow[]; count: number; page: number; pageCount: number; guest: boolean; role: string; phrases: string[];
   metrics: { contacted: number; resolved: number; rescueRate: number; medianMinutes: number | null } };
-type Translation = { text: string; source: string; target: string };
+type Translation = { text: string; source: string; target: string; redacted?: boolean };
 
 const time = new Intl.DateTimeFormat('en-IN', { hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata' });
 const dateTime = new Intl.DateTimeFormat('en-IN', {
@@ -282,7 +282,9 @@ export function Ops() {
                   return <article key={message.index} className={`op-message op-${message.role}`}>
                     <header><strong>{message.role === 'customer' ? 'Customer' : message.author || 'Delivery assistant'}</strong><time>{time.format(new Date(message.at))}</time></header>
                     <p>{message.text}</p>
-                    {translations[key] && <div className="op-translation"><strong>English translation</strong><p>{translations[key].text}</p></div>}
+                    {translations[key] && <div className="op-translation"><strong>English translation</strong><p>{translations[key].text}</p>
+                      {translations[key].redacted && <small>Masked details are available in the original message.</small>}
+                    </div>}
                     {message.role === 'customer' && !translations[key] && <button type="button" disabled={busy}
                       onClick={() => void perform<Translation>('translate', { message_index: message.index }, value => {
                         setTranslations(items => ({ ...items, [key]: value }));
@@ -306,6 +308,7 @@ export function Ops() {
                     <option value="">Insert a saved reply</option>{queue?.phrases.map(phrase => <option key={phrase}>{phrase}</option>)}
                   </select>
                   {activePreview && <div className="op-translation">
+                    {activePreview.redacted && <p>Review and replace the [masked] text before sending.</p>}
                     <label>{langLabels[activePreview.target]} preview
                       <textarea rows={3} value={activePreview.text} onChange={e => setPreview({
                         id: selected, sourceText: draft, value: { ...activePreview, text: e.target.value }
@@ -313,7 +316,7 @@ export function Ops() {
                   </div>}
                   <div className="op-reply-actions">
                     <button type="button" disabled={busy || !draft.trim()} onClick={translateDraft}>Translate to {langLabels[record.language]}</button>
-                    <button className="op-primary" type="button" disabled={busy || !(activePreview?.text || draft).trim()}
+                    <button className="op-primary" type="button" disabled={busy || !(activePreview?.text || draft).trim() || Boolean(activePreview?.text.includes('[masked]'))}
                       onClick={() => send(activePreview?.text || draft, activePreview?.target)}>{activePreview ? 'Send translation' : 'Send reply'}</button>
                   </div>
                 </>}
