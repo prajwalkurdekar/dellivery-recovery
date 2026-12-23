@@ -1,6 +1,8 @@
 # Contest release
 
-The Railway release at [dellivery-production.up.railway.app](https://dellivery-production.up.railway.app) was deployed from commit `c1df585`. I verified both public evaluation routes, employee sign-in and the live sandbox queue, guest isolation, and the public QR handoff. The `/data` volume preserved a confirmed case across redeployment and the TMS recorded one booking. The hosting credentials and sandbox keys are kept outside Git.
+The Railway release at [dellivery-production.up.railway.app](https://dellivery-production.up.railway.app) runs [commit 36cd859](https://github.com/prajwalkurdekar/dellivery-recovery/commit/36cd859). The [build and test run](https://github.com/prajwalkurdekar/dellivery-recovery/actions/runs/51372694887) passed. See the [chat checks](chat-checks.md) for multilingual scenarios and expected replies.
+
+The public demo completed the disputed-refusal flow in English, Hinglish, Hindi and Tamil. A paired browser session survived redeployment and a repeated message ID preserved one copy of the message. The public evaluation routes produced a single corrected booking after concurrent confirmations. A separate Hindi request switched payment mode and scheduled a new attempt, with payment still pending. These checks used synthetic shipments and phone-sized browsers. The initial release also verified employee sign-in, staff queue access and guest isolation. Credentials and sandbox keys stay outside Git.
 
 Use one Node.js 22 server with persistent disk for the current Docker package. Serve the public origin over HTTPS. The hosting platform must keep the process and its reminder and polling jobs running between visits. Mount persistent storage at `/data` so restarts keep conversation history, operation keys and the local data key. Verify disk permissions for the container user. Use one replica while write coordination is process-local.
 
