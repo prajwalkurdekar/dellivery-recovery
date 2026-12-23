@@ -37,7 +37,7 @@ const date = [1, 2, 3].map(offset => new Date(Date.parse(isoToday) + offset * 86
 const store = new Store(mkdtempSync(join(tmpdir(), 'dellivery-sandbox-')));
 process.env.CUSTOMER_INVITE_SECRET ||= 'temporary-sandbox-check-invite-secret';
 process.env.TMS_SANDBOX_KEY ||= key;
-const server = makeServer({ store, evalEnabled: true, tms });
+const server = makeServer({ store, evalEnabled: true, tms, pollKey: null });
 server.listen(0, '127.0.0.1');
 await once(server, 'listening');
 async function post(path, body) {

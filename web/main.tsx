@@ -2,13 +2,14 @@ import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { createRoot } from 'react-dom/client';
 import './styles.css';
+import { Ops } from './ops';
 
 const languageNames = { en: 'English', hinglish: 'Hinglish', hi: 'हिन्दी', ta: 'தமிழ்' } as const;
 type Language = keyof typeof languageNames;
-type Message = { role: 'agent' | 'customer'; text: string; at: string };
+type Message = { role: 'agent' | 'customer' | 'staff'; text: string; at: string; author?: string };
 type Chat = {
   conversation_id: string; practice: boolean; language: Language; manual_language: boolean;
-  messages: Message[]; status: string; proposal: string | null; reason: string;
+  messages: Message[]; status: string; proposal: string | null; reason: string; read_only: boolean;
 };
 
 const scenarios = [
@@ -26,7 +27,7 @@ const copy = {
     readOnly: 'This conversation is read-only.', slot: 'Tomorrow morning',
     address: 'Flat 302, Shanti Apartments, near SBI ATM, pincode 560038',
     prepaid: 'I’d like to switch to prepaid', refused: 'I never ordered this. Please return it.',
-    statuses: { open: 'Active', resolved: 'Update confirmed', pending: 'Verification pending', escalated: 'With delivery team', opted_out: 'Opted out', closed: 'Closed' }
+    statuses: { open: 'Active', human: 'With a delivery specialist', resolved: 'Resolved', pending: 'Verification pending', escalated: 'With delivery team', opted_out: 'Opted out', closed: 'Closed' }
   },
   hinglish: {
     mention: 'Delivery assistant', input: 'Message likhiye…', send: 'Bhejein', waiting: 'Update check ho raha hai…',
@@ -34,7 +35,7 @@ const copy = {
     readOnly: 'Is chat mein ab message nahi bhej sakte.', slot: 'Kal subah',
     address: 'Flat 302, Shanti Apartments, SBI ATM ke paas, pincode 560038',
     prepaid: 'Prepaid karna hai', refused: 'Maine order nahi kiya. Wapas bhejiye.',
-    statuses: { open: 'Active', resolved: 'Update confirm ho gaya', pending: 'Update check ho raha hai', escalated: 'Delivery team ke paas', opted_out: 'Messages band', closed: 'Chat band' }
+    statuses: { open: 'Active', human: 'Delivery specialist ke paas', resolved: 'Case resolve ho gaya', pending: 'Update check ho raha hai', escalated: 'Delivery team ke paas', opted_out: 'Messages band', closed: 'Chat band' }
   },
   hi: {
     mention: 'डिलीवरी सहायक', input: 'संदेश लिखें…', send: 'भेजें', waiting: 'अपडेट की जाँच हो रही है…',
@@ -42,7 +43,7 @@ const copy = {
     readOnly: 'इस चैट में अब संदेश नहीं भेज सकते।', slot: 'कल सुबह',
     address: 'सही पता: Flat 302, Shanti Apartments, SBI ATM के पास, पिनकोड 560038',
     prepaid: 'प्रीपेड करना है', refused: 'मैंने ऑर्डर नहीं किया। वापस भेजें।',
-    statuses: { open: 'सक्रिय', resolved: 'अपडेट की पुष्टि हुई', pending: 'जाँच जारी है', escalated: 'डिलीवरी टीम के पास', opted_out: 'संदेश बंद', closed: 'बंद' }
+    statuses: { open: 'सक्रिय', human: 'डिलीवरी कर्मचारी के पास', resolved: 'समाधान हो गया', pending: 'जाँच जारी है', escalated: 'डिलीवरी टीम के पास', opted_out: 'संदेश बंद', closed: 'बंद' }
   },
   ta: {
     mention: 'டெலிவரி உதவியாளர்', input: 'செய்தியை எழுதவும்…', send: 'அனுப்பு', waiting: 'மாற்றத்தைச் சரிபார்க்கிறோம்…',
@@ -50,7 +51,7 @@ const copy = {
     readOnly: 'இந்த உரையாடலில் இனி செய்தி அனுப்ப முடியாது.', slot: 'நாளை காலை',
     address: 'முகவரி: Flat 302, Shanti Apartments, SBI ATM அருகில், அஞ்சல் குறியீடு 560038',
     prepaid: 'முன்பணம் செலுத்தும் முறைக்கு மாற வேண்டும்', refused: 'நான் ஆர்டர் செய்யவில்லை. திருப்பி அனுப்புங்கள்.',
-    statuses: { open: 'செயலில்', resolved: 'மாற்றம் உறுதிசெய்யப்பட்டது', pending: 'சரிபார்ப்பு நிலுவையில்', escalated: 'டெலிவரி குழுவிடம்', opted_out: 'செய்திகள் நிறுத்தப்பட்டன', closed: 'முடிந்தது' }
+    statuses: { open: 'செயலில்', human: 'டெலிவரி நிபுணரிடம்', resolved: 'தீர்க்கப்பட்டது', pending: 'சரிபார்ப்பு நிலுவையில்', escalated: 'டெலிவரி குழுவிடம்', opted_out: 'செய்திகள் நிறுத்தப்பட்டன', closed: 'முடிந்தது' }
   }
 };
 
@@ -175,7 +176,7 @@ function App() {
     void update({ text, message_id: id });
   }
 
-  const readOnly = chat?.status === 'opted_out' || chat?.status === 'closed';
+  const readOnly = chat?.read_only;
   const today = new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Kolkata', weekday: 'short' }).format();
   const suggestion = today === 'Sat'
     ? { en: 'Day after tomorrow morning', hinglish: 'Parso subah', hi: 'परसों सुबह', ta: 'நாளை மறுநாள் காலை' }[language]
@@ -205,6 +206,7 @@ function App() {
           {scenarios.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}
         </select>
         <p className="practice-note"><span aria-hidden="true" />Practice session. Changes apply only to sample shipments.</p>
+        <a className="ops-link" href="/ops">Open operations dashboard ↗</a>
       </aside>}
       <section className="chat" aria-label="Customer chat">
         <header className="chat-header">
@@ -224,6 +226,7 @@ function App() {
             <p className="conversation-label">{privateChat ? 'Shipment conversation' : 'Sample shipment'}</p>
             {chat?.messages.map((message, index) => (
               <article className={`message ${message.role}`} key={index} lang={language === 'hinglish' ? 'hi-Latn' : language}>
+                {message.role === 'staff' && <span className="staff-label">{message.author || ui.mention}</span>}
                 <p>{message.text}</p><time dateTime={message.at}>{timestamp.format(new Date(message.at))}</time>
               </article>
             ))}
@@ -251,4 +254,4 @@ function App() {
   );
 }
 
-createRoot(document.getElementById('root')!).render(<App />);
+createRoot(document.getElementById('root')!).render(location.pathname === '/ops' ? <Ops /> : <App />);

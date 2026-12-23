@@ -76,8 +76,12 @@ export class Agent {
     Object.assign(this, { store, tms, now, providers });
   }
 
-  async start(awb, key) {
-    const event = await this.tms.ndr(key, awb);
+  async start(awb, key, options = {}) {
+    return this.openEvent(await this.tms.ndr(key, awb), key, options);
+  }
+
+  async openEvent(event, key, { audience } = {}) {
+    const awb = event.awb;
     const scope = keyScope(key);
     const id = digest(`${scope}:${event.ndr_id || awb}`).slice(0, 32);
     const previous = this.store.get(id);
@@ -85,7 +89,7 @@ export class Agent {
     const shipment = await this.tms.shipment(key, awb);
     const now = this.now();
     const c = {
-      id, awb, scope, key, reason: event.reason_code, brand: event.brand,
+      id, awb, scope, key, audience, reason: event.reason_code, brand: event.brand,
       language: Object.hasOwn(languages, event.customer?.preferred_language)
         ? event.customer.preferred_language : 'en',
       city: event.address?.city || shipment.address?.city,
@@ -111,12 +115,13 @@ export class Agent {
       } else {
         shipment = await this.tms.apply(c.key, c.awb, { ...action, dispatched: false });
       }
-      c.events.push({ type: 'tms_verified', action: action.type, at: now.toISOString() });
-      c.status = c.status === 'opted_out' ? 'opted_out' : 'resolved';
+      c.events.push({ type: 'tms_verified', action: action.type, at: now.toISOString(),
+        date: action.body.date, slot: action.body.slot });
+      c.status = c.status === 'opted_out' ? 'opted_out' : c.owner ? 'human' : 'resolved';
       c.proposal = null;
       c.operation = null;
-      c.resolvedAt = now.toISOString();
-      return action.type === 'opt-out' || !notify || c.status === 'opted_out' ? []
+      if (c.status === 'resolved') c.resolvedAt = now.toISOString();
+      return action.type === 'opt-out' || !notify || c.status === 'opted_out' || c.owner ? []
         : reply(c, action.type === 'payment-mode' && shipment.payment_mode?.toLowerCase() === 'prepaid_pending'
           ? l.paymentPending : l.done + label(c, action), now);
     } catch (error) {
@@ -124,11 +129,11 @@ export class Agent {
         c.events.push({ type: 'tms_rejected', status: error.status, at: now.toISOString() });
         c.operation = null;
         c.proposal = null;
-        c.status = 'escalated';
-        return notify ? reply(c, l.human, now) : [];
+        c.status = c.owner ? 'human' : 'escalated';
+        return notify && !c.owner ? reply(c, l.human, now) : [];
       }
       if (c.status !== 'opted_out') c.status = 'pending';
-      if (notify && !action.waitingShown && c.status !== 'opted_out') {
+      if (notify && !action.waitingShown && c.status !== 'opted_out' && !c.owner) {
         action.waitingShown = true;
         return reply(c, l.pending, now);
       }
@@ -138,22 +143,23 @@ export class Agent {
 
   async turn(c, rawText) {
     const now = this.now();
-    if (c.status === 'opted_out') return [];
+    if (c.status === 'opted_out' || (c.owner && c.status === 'resolved')) return [];
     const text = rawText.trim().normalize('NFKC')
       .replace(/[०-९]/gu, digit => String(digit.codePointAt(0) - 0x0966))
       .replace(/[௦-௯]/gu, digit => String(digit.codePointAt(0) - 0x0be6));
     if (!c.manualLanguage) c.language = languageOf(text, c.language);
     const l = languages[c.language];
-    c.messages.push({ role: 'customer', text: rawText, at: now.toISOString() });
+    c.messages.push({ role: 'customer', text: rawText, language: c.language, at: now.toISOString() });
     const operation = proposal => ({ ...proposal, id: digest(`${c.id}:${proposal.id}`) });
     if (stop.test(text)) {
       c.status = 'opted_out';
+      c.events.push({ type: 'customer_opted_out', at: now.toISOString() });
       c.operation = operation({ id: 'stop', type: 'opt-out', body: {} });
       const messages = reply(c, l.stop, now);
       await this.advance(c, false);
       return messages;
     }
-    if (c.status === 'human' || c.status === 'closed') return [];
+    if (c.owner || c.status === 'human' || c.status === 'closed') return [];
     if (c.operation) return this.advance(c);
     if (c.status === 'resolved') {
       if (confirm.test(text)) return [];
@@ -168,6 +174,7 @@ export class Agent {
     }
     if (/\b(?:human|talk to (?:a )?person|customer service)\b|इंसान से|மனிதரிடம்/iu.test(text)) {
       c.status = 'escalated';
+      c.events.push({ type: 'escalated', at: now.toISOString() });
       return reply(c, l.human, now);
     }
     if (abusive.test(text)) {

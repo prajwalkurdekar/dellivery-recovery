@@ -1,12 +1,20 @@
 # Dellivery delivery recovery
 
-An AccioJob contest pilot for recovering failed cash-on-delivery shipments. This revision includes a responsive customer chat, a multilingual delivery agent and a local API backed by the Dellivery sandbox.
+An AccioJob contest pilot for recovering failed cash-on-delivery shipments. This revision includes a responsive customer chat, a multilingual delivery agent, an operations dashboard and a local API backed by the Dellivery sandbox.
 
 ## Run the chat
 
 Requires Node.js 22.14 or newer. Run `npm ci`, `npm run build` and `npm start`, then open http://127.0.0.1:3000. The labeled practice chat starts without any credentials. Try a scenario, type a custom message or use a quick reply, and choose a language manually or leave detection on.
 
 To open a private chat attached to the live sandbox, configure `TMS_SANDBOX_KEY` and a long random `CUSTOMER_INVITE_SECRET` in a local `.env` file. An operator can POST `{"awb":"YOUR_SANDBOX_AWB"}` to `/api/customer/invitations` with `Authorization: Bearer <invite secret>`. Open the returned path on the same origin. The fragment contains a private access token. Share it only with the intended customer.
+
+## Run the operations dashboard
+
+Open `/ops` on the same origin. **Open guest dashboard** creates an isolated workspace with four sample cases. Open the sample customer chat from a case. On a phone, the queue and case detail are separate screens. On desktop, they sit side by side.
+
+The staff queue reads new open NDRs from the configured `TMS_SANDBOX_KEY` in rate-limited pages. Staff sign in with admin-provisioned accounts. Generate the salted `passwordHash` by piping a password into `node scripts/ops-hash.mjs`. Use a secure input method and keep the digest in the local environment. Set `OPS_ACCOUNTS` in `.env` as an array of objects with `email`, `name`, `passwordHash`, `role` and `brands`. Roles are `agent`, `lead` and `admin`. Agent and lead access is limited to assigned brands. Admin has access to all brands in the configured tenant. Staff sessions are local to the server process and expire after eight hours.
+
+Take over a case to pause AI replies. Read incoming translations alongside originals. Translate an English draft into the customer's current language, edit the preview if needed and send it explicitly. Common phrases work in all four languages without provider credentials. For other wording the configured providers can translate recognized delivery vocabulary. Text that cannot be safely sent stays local for manual translation. Resolving an operator-owned chat closes the conversation. It does not create a TMS booking or mark a parcel delivered.
 
 ### AI providers
 
@@ -27,4 +35,4 @@ Use a sandbox tenant. The service stores its development state under the ignored
 - Run `npx playwright install chromium`, `npm run build` and `npm run test:browser` for phone-sized and desktop browser tests.
 - Run `npm run test:sandbox` with `TMS_SANDBOX_KEY` in the environment, or in a local ignored `.tms-local-key` file. This creates a fresh test shipment and changes its delivery slot. The check drops one successful write response and verifies exactly one booking in the sandbox history.
 
-See the [discovery note](docs/discovery.md) for the operational workflow, pilot goals and scope. This milestone uses SQLite and a single server process. The staff dashboard, Cloudflare and Supabase deployment, and model evaluation remain upcoming work.
+See the [discovery note](docs/discovery.md) for the operational workflow, pilot goals and scope. This milestone uses SQLite and a single server process. The Cloudflare and Supabase deployment and live model evaluation remain upcoming work.

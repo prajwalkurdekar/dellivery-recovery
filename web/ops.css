@@ -1,0 +1,101 @@
+.ops-shell { min-height: 100dvh; background: #eef1e9; color: #183129; }
+.ops-top { display: flex; gap: 12px; align-items: center; justify-content: space-between; min-height: 68px; padding: 9px max(20px, calc((100vw - 1240px)/2)); background: #112a23; color: #edf7ed; }
+.ops-brand { display: inline-flex; align-items: center; gap: 9px; text-decoration: none; color: inherit; font-size: 21px; font-weight: 750; letter-spacing: -.035em; }
+.ops-brand > span { display: grid; place-items: center; color: #112a23; background: #c6f29e; width: 35px; height: 35px; border-radius: 10px 10px 10px 4px; }
+.ops-brand small { padding-left: 9px; border-left: 1px solid #547164; color: #c0d4c8; font-size: 13px; font-weight: 500; letter-spacing: 0; }
+.ops-session { display: flex; align-items: center; gap: 12px; font-size: 13px; white-space: nowrap; }
+.ops-session button { color: inherit; border-color: #607d6d; background: transparent; }
+.ops-shell button:not(.ops-row), .op-primary { min-height: 44px; border: 1px solid #c4d4c7; border-radius: 9px; padding: 7px 12px; font-weight: 600; }
+.ops-shell button:not(.op-primary):not(.ops-row) { background: #f7faf5; color: #234638; }
+.ops-shell .ops-session button:not(.op-primary) { background: transparent; color: inherit; }
+.ops-shell .op-primary { color: #eefae6; background: #224b38; border-color: #224b38; }
+.ops-shell button:hover:not(:disabled) { filter: brightness(.96); }
+.ops-shell input, .ops-shell textarea, .ops-shell select { color: #183129; border: 1px solid #c4d4c7; border-radius: 9px; background: #f9fbf7; font: inherit; }
+.ops-shell input:not([type=checkbox]), .ops-shell textarea { min-height: 44px; padding: 8px 10px; }
+.ops-shell textarea { resize: vertical; width: 100%; }
+.ops-welcome { max-width: 640px; margin: clamp(36px, 13vh, 120px) auto; padding: 0 18px; }
+.ops-welcome h1 { font-size: clamp(36px, 7vw, 61px); }
+.ops-welcome > p:not(.eyebrow) { color: #526357; line-height: 1.6; }
+.ops-entry-actions, .op-reply-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.ops-entry-actions { margin-top: 22px; }
+.ops-login { display: grid; gap: 12px; margin-top: 24px; max-width: 350px; }
+.ops-login label { display: grid; gap: 5px; }
+.ops-main { width: min(100%, 1280px); margin: auto; padding: 26px 20px 32px; }
+.ops-heading { display: flex; justify-content: space-between; align-items: end; gap: 8px; margin-bottom: 16px; }
+.ops-heading h1 { font-size: clamp(30px, 4.4vw, 50px); margin: 5px 0 0; }
+.ops-heading .eyebrow { margin: 0; }
+.ops-heading small { color: #4d6255; display: inline-flex; align-items: center; gap: 7px; margin-bottom: 3px; text-align: right; }
+.live-indicator { width: 8px; height: 8px; background: #497d53; border-radius: 50%; flex-shrink: 0; }
+.ops-metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-bottom: 17px; }
+.ops-metrics > div { border: 1px solid #d2ded4; border-radius: 12px; background: #fcfdf9; display: grid; gap: 4px; padding: 10px 14px; }
+.ops-metrics span { font-size: 12px; color: #526359; }
+.ops-metrics strong { font-size: clamp(19px, 2.7vw, 29px); letter-spacing: -.04em; }
+.ops-grid { display: grid; grid-template-columns: minmax(310px, .8fr) minmax(0, 1.4fr); gap: 16px; align-items: start; }
+.ops-queue, .ops-detail { background: #fcfdf9; border: 1px solid #d1ded4; border-radius: 15px; min-width: 0; overflow: hidden; }
+.ops-filters { display: grid; gap: 8px; padding: 12px; }
+.ops-filters > div { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.ops-filters input, .ops-filters select { min-width: 0; width: 100%; }
+.ops-count { color: #5d6e63; font-size: 13px; padding: 0 13px 9px; }
+.ops-pagination { display: flex; justify-content: space-between; align-items: center; padding: 8px 12px; border-top: 1px solid #dbe6db; }
+.ops-row { width: 100%; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 5px; padding: 12px; text-align: left; align-items: center; border: none; border-top: 1px solid #e1e8de; color: #1d3c31; background: #fcfdf9; }
+.ops-row[aria-pressed=true] { background: #e8f3e3; box-shadow: inset 3px 0 #3f8059; }
+.ops-row strong, .ops-row small { display: block; overflow-wrap: anywhere; }
+.ops-row small { margin-top: 2px; color: #516458; }
+.ops-row-context { grid-column: 1 / -1; color: #50665a; font-size: 13px; }
+.ops-row-context span { margin: 0 3px; }
+.op-badge { display: inline-block; color: #314f43; background: #e8eee7; padding: 4px 8px; border-radius: 18px; font-size: 12px; font-weight: 650; }
+.op-badge.op-escalated, .op-badge.op-pending { color: #744b19; background: #f8edd8; }
+.op-badge.op-resolved, .op-badge.op-human { color: #285432; background: #e2f1dc; }
+.op-empty { color: #526359; padding: 22px; }
+.ops-detail-header { display: flex; justify-content: space-between; gap: 12px; align-items: start; padding: 16px 18px 13px; }
+.ops-detail-header p { color: #526359; margin: 0 0 4px; font-size: 13px; }
+.ops-detail-header h2 { margin: 0 0 5px; font-size: 22px; overflow-wrap: anywhere; }
+.ops-detail-header a { color: #285e43; font-size: 13px; padding: 10px 0; }
+.ops-tabs { display: flex; gap: 7px; padding: 0 15px 10px; border-bottom: 1px solid #dbe6db; }
+.ops-tabs button[aria-pressed=true]:not(.op-primary):not(.ops-row) { background: #ddecdd; }
+.ops-thread { display: flex; flex-direction: column; gap: 8px; min-height: 120px; max-height: min(43vh, 450px); overflow: auto; background: #f1f5ed; padding: 12px 15px; overscroll-behavior: contain; }
+.op-message { width: fit-content; max-width: 93%; min-width: min(165px, 80%); border-radius: 10px; padding: 9px 11px; border: 1px solid #dce6da; background: #fff; overflow-wrap: anywhere; }
+.op-message.op-staff, .op-message.op-agent { align-self: end; background: #e5f1df; }
+.op-message header { display: flex; justify-content: space-between; gap: 10px; font-size: 12px; color: #3c5a49; }
+.op-message p, .ops-composer p { margin: 5px 0; line-height: 1.5; white-space: pre-wrap; }
+.op-message button { font-size: 12px; margin-top: 5px; }
+.op-translation { background: #f1f6ef; border: 1px solid #d2e2d1; border-radius: 8px; padding: 8px; margin-top: 8px; }
+.op-translation strong, .op-translation label { font-size: 13px; }
+.op-translation textarea { margin-top: 4px; }
+.ops-composer { padding: 12px 14px; border-top: 1px solid #dbe6db; }
+.op-takeover, .op-owner { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: 8px; }
+.op-owner { margin-bottom: 6px; }
+.op-owner p { color: #39604a; font-weight: 650; }
+.op-draft { display: grid; gap: 5px; font-size: 14px; }
+.ops-composer select { max-width: 100%; margin-top: 5px; }
+.op-reply-actions { margin-top: 8px; }
+.ops-timeline { padding: 14px; }
+.ops-timeline label { display: flex; align-items: center; gap: 8px; min-height: 44px; }
+.ops-timeline ol { list-style: none; padding: 0 0 0 9px; margin: 8px 0 8px 8px; border-left: 2px solid #cddfce; }
+.ops-timeline li { padding: 5px 10px 13px; display: grid; gap: 3px; }
+.ops-timeline time, .ops-timeline li span { color: #51685a; font-size: 13px; }
+.ops-error { color: #8a2920; background: #fff1ed; border: 1px solid #edc5bd; margin: 0 0 10px; padding: 10px 12px; border-radius: 8px; }
+.ops-back { display: none; }
+.staff-label { color: #3a604c; font-weight: 650; font-size: 11px; margin-bottom: 5px; display: block; }
+.ops-link { color: #245543; text-underline-offset: 3px; font-size: 13px; display: inline-flex; align-items: center; min-height: 44px; }
+
+@media (max-width: 740px) {
+  .ops-top { padding: 6px 10px; min-height: 56px; }
+  .ops-brand { font-size: 18px; gap: 5px; }
+  .ops-brand small { display: none; }
+  .ops-session { gap: 6px; font-size: 11px; }
+  .ops-shell .ops-session button { padding: 5px 7px; }
+  .ops-main { padding: 14px 9px max(12px, env(safe-area-inset-bottom)); }
+  .ops-heading small { font-size: 11px; }
+  .ops-metrics { grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 9px; }
+  .ops-metrics > div { padding: 8px 10px; }
+  .ops-grid { display: block; }
+  .ops-detail, .ops-grid.has-selection .ops-queue, .ops-overview.has-selection { display: none; }
+  .ops-grid.has-selection .ops-detail { display: block; }
+  .ops-grid.has-selection .ops-back { display: inline-flex; align-items: center; margin: 8px 8px 0; }
+  .ops-detail-header { padding: 10px 12px; }
+  .ops-detail-header a { max-width: 112px; min-height: 44px; }
+  .ops-shell textarea, .ops-shell input, .ops-shell select { font-size: 16px; }
+  .ops-thread { max-height: max(130px, min(40vh, 320px)); padding: 10px; }
+  .ops-composer { padding: 10px; }
+}

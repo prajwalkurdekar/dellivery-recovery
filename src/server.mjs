@@ -9,6 +9,7 @@ import { languages } from './locales.mjs';
 import { pathToFileURL } from 'node:url';
 import { PracticeTms, scenarios } from './practice.mjs';
 import { providerFromEnv } from './provider.mjs';
+import { createOps } from './ops.mjs';
 
 function send(response, status, data) {
   response.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
@@ -39,7 +40,8 @@ function customerView(c) {
   return {
     conversation_id: c.id, practice: c.audience === 'practice', language: c.language,
     manual_language: Boolean(c.manualLanguage),
-    status: c.status, messages: c.messages.map(({ role, text, at }) => ({ role, text, at })),
+    read_only: c.status === 'opted_out' || c.status === 'closed' || Boolean(c.owner && c.status === 'resolved'),
+    status: c.status, messages: c.messages.map(({ role, text, at, author }) => ({ role, text, at, author })),
     proposal: c.proposal && !c.operation ? c.proposal.type : null,
     reason: c.reason
   };
@@ -62,9 +64,10 @@ async function servePage(path, response) {
   }
 }
 
-export function makeServer({ store = new Store(), tms = new TmsClient(), now, providers =
+export function makeServer({ store = new Store(process.env.LOCAL_DATA_DIR || '.local'), tms = new TmsClient(), now, providers =
   [providerFromEnv('AI_PRIMARY'), providerFromEnv('AI_BACKUP')].filter(Boolean),
-  evalEnabled = process.env.ENABLE_EVAL_HOOKS === 'true' } = {}) {
+  evalEnabled = process.env.ENABLE_EVAL_HOOKS === 'true', accounts,
+  pollKey = process.env.TMS_SANDBOX_KEY, pollInterval = 60000 } = {}) {
   const agent = new Agent({ store, tms, now, providers });
   const practice = new Agent({ store, tms: new PracticeTms(), now, providers });
   const agentFor = c => c.audience === 'practice' ? practice : agent;
@@ -79,6 +82,29 @@ export function makeServer({ store = new Store(), tms = new TmsClient(), now, pr
       if (locks.get(id) === current) locks.delete(id);
     }
   };
+  const ops = createOps({ store, practice, locked, providers, accounts, now: agent.now, operationalKey: pollKey });
+  let pollPage = 1;
+  let polling = false;
+  const poll = async () => {
+    if (polling || !pollKey) return;
+    polling = true;
+    try {
+      const result = await tms.request(pollKey, '/v1/ndr?' + new URLSearchParams({
+        status: 'open', page: String(pollPage), per_page: '8'
+      }));
+      for (const event of result.data) {
+        // A failed per-shipment read leaves this page for the next run.
+        await agent.openEvent(event, pollKey, { audience: 'production' });
+      }
+      pollPage = result.next_page ?? 1;
+    } catch {
+      console.error('Scheduled TMS sync will retry');
+    } finally {
+      polling = false;
+    }
+  };
+  const pollTimer = pollKey ? setInterval(() => { void poll(); }, pollInterval).unref() : null;
+  const initialPoll = pollKey ? setTimeout(() => { void poll(); }, 1000).unref() : null;
   const timer = setInterval(() => {
     for (const { id, status, operation } of store.all()) {
       if (locks.has(id) || (!operation && status !== 'open')) continue;
@@ -89,7 +115,7 @@ export function makeServer({ store = new Store(), tms = new TmsClient(), now, pr
           store.save(c);
           return;
         }
-        if (c.status !== 'open') return;
+        if (c.status !== 'open' || c.owner) return;
         const time = agent.now();
         const lastCustomer = c.messages.findLast(message => message.role === 'customer');
         const elapsed = time - Date.parse(lastCustomer?.at || c.createdAt);
@@ -108,10 +134,12 @@ export function makeServer({ store = new Store(), tms = new TmsClient(), now, pr
     }
   }, 30000).unref();
   const server = createServer(async (request, response) => {
-    const path = new URL(request.url, 'http://localhost').pathname;
+    const url = new URL(request.url, 'http://localhost');
+    const path = url.pathname;
     if (request.method === 'GET' && path === '/health') return send(response, 200, { ok: true });
     if (request.method === 'GET' && !path.startsWith('/api/')) return servePage(path, response);
     try {
+      if (path.startsWith('/api/ops/')) return await ops(request, response, url, { send, bodyOf });
       if (request.method === 'POST' && path === '/api/demo/conversations') {
         const { scenario, language } = await bodyOf(request);
         if (!Object.hasOwn(scenarios, scenario) || !Object.hasOwn(languages, language)) {
@@ -134,6 +162,7 @@ export function makeServer({ store = new Store(), tms = new TmsClient(), now, pr
         return locked(c.id, async () => {
           const current = store.get(c.id);
           current.customerToken ||= randomBytes(24).toString('hex');
+          current.audience = 'production';
           store.save(current);
           return send(response, 200, { path: '/chat#' + current.customerToken });
         });
@@ -204,7 +233,11 @@ export function makeServer({ store = new Store(), tms = new TmsClient(), now, pr
       return send(response, 500, { error: 'Request failed' });
     }
   });
-  server.on('close', () => clearInterval(timer));
+  server.on('close', () => {
+    clearInterval(timer);
+    clearInterval(pollTimer);
+    clearTimeout(initialPoll);
+  });
   return server;
 }
 
