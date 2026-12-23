@@ -20,8 +20,15 @@ export class Store {
     this.customerTokens = new Map();
     this.pairTokens = new Map();
     this.links = new Map();
-    for (const row of this.db.prepare('SELECT content FROM conversations').iterate()) {
-      this.index(this.decode(row.content));
+    // Materialize each bounded page while the SQLite statement is live. A
+    // temporary statement's iterator can be finalized by Node during decryption.
+    const page = this.db.prepare('SELECT rowid, content FROM conversations WHERE rowid > ? ORDER BY rowid LIMIT 128');
+    let cursor = 0;
+    for (;;) {
+      const rows = page.all(cursor);
+      if (!rows.length) break;
+      for (const row of rows) this.index(this.decode(row.content));
+      cursor = rows.at(-1).rowid;
     }
   }
 

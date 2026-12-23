@@ -29,3 +29,24 @@ test('device lookups require only one row, survive restart, and revoke old links
     store.db.close();
   }
 });
+
+test('restart rebuilds both device indexes across multiple pages on a populated volume', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'dellivery-link-pages-'));
+  let store = new Store(dir);
+  try {
+    store.db.exec('BEGIN');
+    for (let i = 0; i < 2000; i++) {
+      store.insert({ id: String(i), customerToken: 'customer-' + i, pair: { phone: 'device-' + i },
+        messages: [{ text: 'Synthetic test message'.repeat(4) }] });
+    }
+    store.db.exec('COMMIT');
+    store.db.close();
+    store = new Store(dir);
+    for (const i of [0, 127, 128, 129, 999, 1999]) {
+      assert.equal(store.findByPairToken('device-' + i).id, String(i));
+      assert.equal(store.findByCustomerToken('customer-' + i).id, String(i));
+    }
+  } finally {
+    store.db.close();
+  }
+});
