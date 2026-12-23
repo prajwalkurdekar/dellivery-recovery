@@ -396,3 +396,112 @@ test('a slot-only response to a suggestion keeps the offered day and still needs
   assert.equal(c.proposal.body.slot, 'evening');
   assert.equal(writes.length, 0);
 });
+
+test('IST same-day cutoffs apply to choices, direct requests and confirmations that arrive late', async () => {
+  for (const [minutes, slot] of [[150, 'morning'], [450, 'afternoon'], [750, 'evening']]) {
+    const { c, advance, send, buttons, writes } = await chat('en', 'reschedule');
+    advance(minutes - 1);
+    await send('today ' + slot);
+    assert.equal(c.proposal?.body.slot, slot);
+    advance(1);
+    await send('yes');
+    assert.equal(c.proposal, null);
+    assert.equal(writes.length, 0);
+    assert.equal(buttons().some(b => b.text === slot), false);
+    await send('today ' + slot);
+    assert.equal(c.proposal, null);
+    assert.equal(writes.length, 0);
+  }
+});
+
+test('an exact time earlier in the same period is rejected and previous-attempt details do not block a new choice', async () => {
+  const { c, send, writes } = await chat('en', 'reschedule');
+  assert.match(await send('today at 8 am'), /time has passed/);
+  assert.equal(c.proposal, null);
+  await send('I was busy yesterday please come tomorrow morning');
+  assert.equal(c.proposal?.body.date, '2026-12-24');
+  assert.equal(c.proposal?.body.slot, 'morning');
+  await send('I’m working tomorrow morning so I cannot receive the order then');
+  assert.equal(c.proposal, null);
+  await send('yes');
+  assert.equal(writes.length, 0);
+});
+
+test('chat handles informal wording and approvals with no language drift', async () => {
+  for (const [language, dispute, wants, approval] of [
+    ['hinglish','Mene toh mana nahi kiya bhai', 'Abhi chaiye yaar', 'Haan bhai kardena'],
+    ['en','who declined it?', 'I still want my parcel', 'Yes that is correct'],
+    ['hi','भाई मैंने मना कब किया', 'मेरा सामान मुझे दे दो', 'ठीक है कर दो'],
+    ['ta','யாரு சொன்னது நான் வேணாம்னு சொன்னேன்னு', 'எனக்கு வேணும்', 'ஓகே']
+  ]) {
+    const { c, send, writes } = await chat(language);
+    assert.equal(await send(dispute), say(language, 'dispute'));
+    await send(wants);
+    assert.equal(c.step, 'schedule');
+    assert.equal(c.language, language);
+    await send(fixtures[language].date);
+    await send(fixtures[language].slot);
+    await send(approval);
+    assert.equal(c.status, 'resolved');
+    assert.deepEqual(writes.map(a => a.type), ['reattempt']);
+  }
+});
+
+test('reports of an already delivered parcel require reconciliation, never another attempt', async () => {
+  for (const [lang, msg] of [['en', 'I already received it this morning'], ['hi', 'मुझे पार्सल मिल गया है'],
+    ['hinglish', 'Mujhe parcel mil gaya'], ['ta', 'பார்சல் கிடைத்துவிட்டது']]) {
+    const { c, send, writes } = await chat(lang, 'reschedule');
+    await send(fixtures[lang].date);
+    await send(fixtures[lang].slot);
+    assert.equal(await send(msg), say(lang, 'received'));
+    assert.equal(c.escalation, 'received');
+    await send(fixtures[lang].ok);
+    assert.equal(writes.length, 0);
+  }
+});
+
+test('all 5 scenarios × 4 starting languages × 4 reply languages stay responsive through 10 turns', async () => {
+  const conversations = {
+    en: ['hello', 'I never refused it, please send my parcel', 'I still want it', 'Where is my order?',
+      'I was busy yesterday, please come tomorrow morning', 'What time is it coming?', 'Actually evening instead', 'Yes', 'Thank you', 'STOP'],
+    hinglish: ['Hi bhai', 'Maine mana nahi kiya', 'Parcel chahiye yaar', 'Kab tak ayega', 'kal subah',
+      'ab kitne baje aayega?', 'Nahi shaam', 'Haan theek hai', 'Shukriya', 'STOP'],
+    hi: ['नमस्ते', 'मैंने मना नहीं किया', 'मुझे ये पार्सल चाहिए', 'मेरा ऑर्डर कब आएगा?', 'कल सुबह',
+      'किस समय आएगा?', 'शाम को', 'हाँ ठीक है', 'धन्यवाद', 'STOP'],
+    ta: ['வணக்கம்', 'நான் மறுக்கவில்லை', 'எனக்கு பார்சல் வேணும்', 'எப்போது வரும்?', 'நாளை காலை',
+      'எப்போது வரும்?', 'மாலை', 'சரி', 'நன்றி', 'STOP']
+  };
+  for (const initial of Object.keys(languages)) {
+    for (const scenario of Object.keys(scenarios)) {
+      for (const [language, messages] of Object.entries(conversations)) {
+        const { c, send, writes } = await chat(initial, scenario);
+        const name = [initial, scenario, language].join(' / ');
+        for (const [i, message] of messages.entries()) {
+          await send(message);
+          if (i >= 2) assert.equal(c.language, language, name);
+          assert.equal(c.status, i === 9 ? 'opted_out' : i >= 7 ? 'resolved' : 'open', name);
+          if (i < 7) assert.equal(writes.length, 0, name);
+        }
+        assert.deepEqual(writes.map(action => action.type), ['reattempt', 'opt-out'], name);
+        assert.equal(writes[0].body.date, '2026-12-24', name);
+        assert.equal(writes[0].body.slot, 'evening', name);
+      }
+    }
+  }
+});
+
+test('a combined request cannot reuse a previously valid address after a failed correction', async () => {
+  const { c, send, writes } = await chat('en', 'address');
+  await send('Flat 3, Lake Road, near Hospital, pin 560038 and deliver tomorrow evening');
+  assert.equal(c.proposal.type, 'combined');
+  await send('pincode 999999');
+  assert.equal(c.proposal, null);
+  await send('yes');
+  await send('yes');
+  assert.equal(writes.length, 0);
+  assert.equal(c.proposal, null);
+  await send('560001');
+  assert.equal(c.proposal.actions[0].body.pincode, '560001');
+  await send('yes');
+  assert.deepEqual(writes.map(a => a.type), ['address', 'reattempt']);
+});

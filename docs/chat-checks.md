@@ -24,6 +24,8 @@ Try one row at a time. The first answer should acknowledge the disputed record w
 | An unfamiliar order | Ask if someone at home might have placed it. Seek confirmation before a return. |
 | Rejected return | Do not return the parcel. Move to delivery preferences. |
 | Exact hour, two choices or Sunday | Explain the available windows, ask for one choice and exclude Sunday. Use the India calendar through three days ahead. |
+| An expired time or a late confirmation | Recheck the same-day cutoff before submitting. Suggest remaining windows or another day. |
+| Customer already has the parcel | Send the mismatch to the desk. Do not request another attempt or mark delivery as independently verified. |
 | Address in several messages | Retain the house, street and landmark. Validate the six-digit pincode. Stop for review on a city mismatch. |
 | Online payment | Show the proposed switch. Distinguish an accepted switch from a payment receipt. Never request a PIN or OTP. |
 | Payment or address plus a delivery slot | Show the changes together. Verify prerequisites before attempting the slot. If one action fails, disclose accepted changes and route the unresolved part for review. |
@@ -35,6 +37,8 @@ Try one row at a time. The first answer should acknowledge the disputed record w
 | STOP, abuse or requests for money | Opt out on STOP, close abuse politely, and refer refunds and discounts to the seller. |
 
 ## Evidence and limits
+
+The cross-language regression repeats a ten-turn conversation for each combination of five shipment scenarios, four opening languages and four response languages. It checks each reply, the final corrected slot, the absence of early writes and STOP. This produces 80 runs and 800 customer turns from four scripts. These variations test state transitions and language switching. They are separate from the supplied 300-case replay.
 
 Run `npm test` for conversation, provider, pairing and transport checks. Run `npm run build` and `npm run test:browser` for the paired phone, simulated lost responses, mobile screens and staff console. The [pilot replay](evaluation.md) is separate from the additional developer-authored regressions. The live sandbox scripts create synthetic shipments.
 

@@ -1,5 +1,5 @@
 import { languages, opening } from './locales.mjs';
-import { availableDates, dayAt, eligible, periods } from './schedule.mjs';
+import { availableDates, availablePeriods, dayAt, eligible, periods } from './schedule.mjs';
 
 // Localized turns describe actual conversation state. No model-generated promise,
 // unverified tracking event or exact arrival time is shown to a customer.
@@ -101,6 +101,30 @@ const lines = {
     'Exact time ki guarantee nahi de sakta. Main delivery ka slot suggest kar sakta hoon.',
     'मैं डिलीवरी के लिए समय का सुझाव दे सकता हूँ। किसी खास घंटे की गारंटी नहीं दे सकता।',
     'ஒரு குறிப்பிட்ட மணிக்கு வருவதாக உறுதி அளிக்க முடியாது. உங்களுக்கு ஏற்ற நேரப் பகுதியைப் பரிந்துரைக்கலாம்.'
+  ],
+  passed: [
+    'That time has passed or the slot has closed. Let’s pick another time.',
+    'Woh time nikal gaya hai ya slot band ho gaya hai. Koi aur time chunte hain.',
+    'वह समय निकल गया है या स्लॉट बंद हो गया है। कोई और समय चुनते हैं।',
+    'அந்த நேரம் கடந்துவிட்டது அல்லது பதிவு முடிந்துவிட்டது. வேறு நேரத்தைத் தேர்வு செய்வோம்.'
+  ],
+  unavailable: [
+    'I won’t book that time. When will you be available instead?',
+    'Us time ki booking nahi karunga. Aap kab available honge?',
+    'उस समय बुकिंग नहीं करूँगा। आप किस समय उपलब्ध होंगे?',
+    'அந்த நேரத்தைப் பதிவு செய்ய மாட்டேன். வேறு எப்போது வசதியாக இருக்கும்?'
+  ],
+  remaining: [
+    'The remaining options today are {slots}. You can also pick another day.',
+    'Aaj ke liye bache hue slot hain {slots}. Koi aur din bhi chun sakte hain.',
+    'आज के लिए बचे हुए समय हैं {slots}। आप कोई और दिन भी चुन सकते हैं।',
+    'இன்று மீதமுள்ள நேரம் {slots}. வேறு நாளையும் தேர்வு செய்யலாம்.'
+  ],
+  received: [
+    'Thanks for confirming you have the parcel. I’ve asked the team to check the delivery record. I haven’t booked another attempt.',
+    'Batane ke liye shukriya ki parcel mil gaya. Maine team ko record check karne ke liye kaha hai. Dobara delivery book nahi ki hai.',
+    'पार्सल मिल जाने की जानकारी देने के लिए धन्यवाद। मैंने टीम से रिकॉर्ड की जाँच करने को कहा है। दोबारा डिलीवरी बुक नहीं की है।',
+    'பார்சல் கிடைத்ததைத் தெரிவித்ததற்கு நன்றி. பதிவைச் சரிபார்க்க குழுவிடம் கேட்டுள்ளேன். மீண்டும் டெலிவரிக்குப் பதிவு செய்யவில்லை.'
   ],
   notBooked: [
     'This is still a suggestion. Nothing has been booked yet.',
@@ -244,9 +268,13 @@ export function nextQuestion(c, now) {
   const t = key => say(lang, key);
   if (c.step === 'schedule' || c.step === 'date' || c.step === 'slot') {
     const { slot, date } = c.schedule || {};
-    if (eligible(date, now)) return join(t('dateHeld').replace('{day}', dayLabel(lang, date, now)), t('slot'));
+    if (eligible(date, now)) {
+      const available = availablePeriods(date, now);
+      if (available.length < periods.length) return t('remaining').replace('{slots}', available.map(p => languages[lang][p]).join(' · '));
+      return join(t('dateHeld').replace('{day}', dayLabel(lang, date, now)), t('slot'));
+    }
     if (eligible(c.suggestedDay, now)) return t('dateHint').replace('{day}', dayLabel(lang, c.suggestedDay, now));
-    const choices = availableDates(now).map(item => dayLabel(lang, item, now)).join(' · ');
+    const choices = availableDates(now, slot).map(item => dayLabel(lang, item, now)).join(' · ');
     return join(slot && t('slotHeld') + ' · ' + languages[lang][slot] + '.', t('day'), '\n' + choices);
   }
   if (c.step === 'wants') return t('refusalChoice');
@@ -277,14 +305,16 @@ export function suggestions(c, now) {
   if (canResume(c)) return [button('back')];
   if (c.owner || c.operation || c.status !== 'open') return [];
   if (c.proposal) return [button('edit')];
-  const dates = availableDates(now);
+  const dates = availableDates(now, c.schedule?.slot);
   const choices = dates.map(date => ({ label: dayLabel(lang, date, now), text: date }));
   if (c.step === 'schedule' && eligible(c.suggestedDay, now)) {
     const morning = languages[lang].morning;
     return [{ label: dayLabel(lang, c.suggestedDay, now) + ' ' + morning, text: c.suggestedDay + ' ' + morning }, ...choices];
   }
   if (c.step === 'slot' && eligible(c.schedule?.date, now)) {
-    return periods.map(slot => ({ label: languages[lang][slot], text: languages[lang][slot] }));
+    const slots = availablePeriods(c.schedule.date, now);
+    const options = slots.map(slot => ({ label: languages[lang][slot], text: languages[lang][slot] }));
+    return slots.length < periods.length ? [...options, ...choices.filter(item => item.text !== c.schedule.date)] : options;
   }
   if (['date', 'slot', 'schedule'].includes(c.step)) return choices;
   if (c.step === 'clarify') return [button('receive'), button('addressOption'), button('prepaid'), button('sendBack')];

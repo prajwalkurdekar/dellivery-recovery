@@ -6,21 +6,41 @@ const dateFormat = new Intl.DateTimeFormat('en-CA', {
 export const dayAt = (now, offset) =>
   new Date(Date.parse(dateFormat.format(now)) + offset * dayMs).toISOString().slice(0, 10);
 export const periods = ['morning', 'afternoon', 'evening'];
+const istClock = new Intl.DateTimeFormat('en-GB', {
+  timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', hourCycle: 'h23'
+});
+function minuteOfDay(time) {
+  const [hour, minute] = time.split(':').map(Number);
+  return hour * 60 + minute;
+}
+export function slotLimits(value) {
+  const times = value?.split(',').map(s => s.trim()) || [];
+  if (times.length !== 3 || !times.every(s => /^(?:[01]\d|2[0-3]):[0-5]\d$/u.test(s))
+    || !(times[0] < times[1] && times[1] < times[2])) return [720, 1020, 1320];
+  return times.map(minuteOfDay);
+}
+const limits = slotLimits(process.env.SLOT_CUTOFFS_IST);
+export function availablePeriods(date, now) {
+  if (date !== dayAt(now, 0)) return periods;
+  const minute = minuteOfDay(istClock.format(now));
+  return periods.filter((_, index) => minute < limits[index]);
+}
 
 export function eligible(date, now) {
   if (!date) return false;
   const parsed = new Date(date);
   if (Number.isNaN(+parsed) || parsed.toISOString().slice(0, 10) !== date || parsed.getUTCDay() === 0) return false;
   const offset = (+parsed - Date.parse(dateFormat.format(now))) / dayMs;
-  return offset >= 0 && offset <= 3;
+  return offset >= 0 && offset <= 3 && availablePeriods(date, now).length > 0;
 }
 
-export function availableDates(now) {
-  return [0, 1, 2, 3].map(offset => dayAt(now, offset)).filter(date => eligible(date, now));
+export function availableDates(now, slot) {
+  return [0, 1, 2, 3].map(offset => dayAt(now, offset))
+    .filter(date => eligible(date, now) && (!slot || availablePeriods(date, now).includes(slot)));
 }
 
 const days = [
-  /\b(?:sun(?:day)?|ravivar|raviwaar|nyayiru|gnayiru)\b|रविवार|इतवार|ஞாயிறு|ஞாயிற்று/iu,
+  /\b(?:sun(?:days?)?|ravivar|raviwaar|nyayiru|gnayiru)\b|रविवार|इतवार|ஞாயிறு|ஞாயிற்று/iu,
   /\b(?:mon(?:day)?|somva?r|somwaar|thingal)\b|सोमवार|திங்கள்/iu,
   /\b(?:tue(?:s(?:day)?)?|mangalva?r|mangalwaar|sevvai)\b|मंगलवार|செவ்வாய்/iu,
   /\b(?:wed(?:nesday)?|budhva?r|budhwaar|budhan)\b|बुधवार|புதன்/iu,
@@ -106,11 +126,15 @@ function clockTime(text) {
   if ((period === 'p' || period === 'a') && (hour < 1 || hour > 12)) return { exact: true };
   const h = period === 'p' ? hour % 12 + 12 : period === 'a' ? hour % 12
     : hour > 12 || hour === 0 || (match[2] && match[1].startsWith('0')) ? hour : undefined;
-  return { exact: true, slot: h === undefined || h < 6 || h >= 22 ? undefined
+  return { exact: true, minute: h === undefined ? undefined : h * 60 + Number(match[2] || 0),
+    slot: h === undefined || h < 6 || h >= 22 ? undefined
     : h < 12 ? 'morning' : h < 17 ? 'afternoon' : 'evening' };
 }
 
 export function readSchedule(text, now) {
+  // People often explain the last attempt before giving a new preference.
+  // A past-tense explanation must not block or supply the next time window.
+  text = text.replace(/^.*(?:yesterday|last night|was (?:busy|away|not (?:at )?home)|(?:घर (?:पर|पे) नहीं|व्यस्त) था|ghar (?:par|pe) (?:nahi|nhi) tha|நேற்று|வீட்டில் இல்லை)(?=.*(?:tomorrow|today|on (?:mon|tue|wed|thu|fri|sat)|kal\b|parso|कल|परसों|आज|நாளை|இன்று))/iu, '');
   const explicit = text.match(/\b\d{4}-\d{2}-\d{2}\b/u)?.[0];
   const weekdayChoice = chooseMatch(text, days.map((pattern, i) => [i, pattern]));
   const weekday = weekdayChoice.value ?? -1;
@@ -123,11 +147,15 @@ export function readSchedule(text, now) {
   const conflict = Boolean(date && ((weekday !== -1 && new Date(date).getUTCDay() !== weekday)
     || (relativeDay.value !== undefined && dayAt(now, relativeDay.value) !== date)));
   const unsupported = /\b(?:next (?:week|month)|yesterday|last night|ag[la]e? hafte|(?:[4-9]|\d{2,}|four|five|six|seven) days)\b|अगले हफ़्ते|अगले हफ्ते|कल रात थी|அடுத்த வாரம்|நேற்று/iu.test(text);
-  const ambiguousDay = Boolean(weekdayChoice.ambiguous || relativeDay.ambiguous || conflict || unsupported || (date && !eligible(date, now))
+  const unavailable = /\b(?:(?:will not|cannot|can't|won't|unable to) (?:make it|accept|receive|take|be there)|not (?:be )?(?:at home|available)|won't be (?:at )?home|busy|away|at work|working (?:today|tomorrow))\b|(?:घर (?:पे|पर) नहीं|नहीं ले पाऊँगा)|(?:வீட்டில் இருக்க மாட்டேன்|வாங்க முடியாது)/iu.test(text)
+    && !/\b(?:was|were) (?:busy|away|not (?:available|(?:at )?home)|at work)\b|घर (?:पे|पर) नहीं था/iu.test(text)
+    && !/\b(?:instead|rather|but|please (?:send|deliver|come)|so (?:come|send)|phir|lekin)\b|लेकिन|बदले|பதிலாக/iu.test(text);
+  const ambiguousDay = Boolean(unavailable || weekdayChoice.ambiguous || relativeDay.ambiguous || conflict || unsupported || (date && !eligible(date, now))
     || (!date && (relativeDay.rejected || weekdayChoice.rejected)) || /\b(?:not|except|skip)\s+\d{4}-/iu.test(text));
-  const ambiguousSlot = Boolean(period.ambiguous || period.rejected || (time.exact && !time.slot && !period.value)
+  const ambiguousSlot = Boolean(unavailable || period.ambiguous || period.rejected || (time.exact && !time.slot && !period.value)
     || (time.slot && period.value && time.slot !== period.value));
-  return { date, slot: period.value || time.slot, ambiguousDay, ambiguousSlot, exact: Boolean(time.exact) };
+  return { date, slot: period.value || time.slot, ambiguousDay, ambiguousSlot, exact: Boolean(time.exact),
+    unavailable, earlierTime: time.minute !== undefined && time.minute < minuteOfDay(istClock.format(now)) };
 }
 
 export function schedule(text, now) {

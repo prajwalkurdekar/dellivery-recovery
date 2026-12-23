@@ -3,7 +3,7 @@ import { languages, languageOf, opening, requestedLanguage } from './locales.mjs
 import { keyScope, matches, TmsError } from './tms.mjs';
 import { tryInterpret } from './provider.mjs';
 import { addressFrom } from './address.mjs';
-import { dayAt, eligible, readSchedule } from './schedule.mjs';
+import { availableDates, availablePeriods, dayAt, eligible, readSchedule } from './schedule.mjs';
 import { normalize, simplify, understand } from './intent.mjs';
 import { canResume, escalationKind, join, nextQuestion, say } from './dialogue.mjs';
 
@@ -63,10 +63,11 @@ function resetPlan(c) {
 function escalate(c, now, kind, intro) {
   c.status = 'escalated';
   c.escalation = kind;
-  resetPlan(c);
+  if (kind === 'requested' || kind === 'unclear') c.proposal = null;
+  else resetPlan(c);
   c.events.push({ type: 'escalated', status: kind, at: now.toISOString() });
   const key = kind === 'requested' ? 'contact' : kind === 'unclear' ? 'uncertain'
-    : kind === 'post_resolution' ? 'changed' : kind === 'partial' ? 'partial' : 'review';
+    : kind === 'post_resolution' ? 'changed' : ['partial', 'received'].includes(kind) ? kind : 'review';
   return reply(c, join(intro, say(c.language, key)), now);
 }
 
@@ -74,11 +75,15 @@ function book(c, now, parsed, intro, extras = []) {
   c.suggestedDay = null;
   const previous = c.schedule || {};
   const date = parsed.ambiguousDay ? undefined : parsed.date || previous.date;
-  const slot = parsed.ambiguousSlot ? undefined : parsed.slot || previous.slot;
+  const requested = parsed.ambiguousSlot ? undefined : parsed.slot || previous.slot;
+  const passed = date === dayAt(now, 0) && (parsed.earlierTime || (requested && !availablePeriods(date, now).includes(requested)));
+  const slot = passed ? undefined : requested;
   c.schedule = { date: eligible(date, now) ? date : undefined, slot };
   c.step = c.schedule.date ? 'slot' : slot ? 'date' : 'schedule';
   c.proposal = null;
   c.clarifications = 0;
+  if (parsed.unavailable) return reply(c, say(c.language, 'unavailable'), now);
+  if (passed) return reply(c, join(say(c.language, 'passed'), nextQuestion(c, now)), now);
   const prefix = join(intro, parsed.exact && say(c.language, 'exact'));
   if (!c.schedule.date || !slot) {
     const invalid = parsed.ambiguousDay || (date && !eligible(date, now));
@@ -260,6 +265,9 @@ export class Agent {
       return book(c, now, time, undefined, actions);
     };
     if (!group.address || (group.addressBody && !f.address)) return assemble();
+    // A correction invalidates the previously checked address until the new
+    // pincode has passed serviceability validation.
+    group.addressBody = null;
     return this.collectAddress(c, text, now, address => {
       group.addressBody = address;
       return assemble();
@@ -323,7 +331,7 @@ export class Agent {
     if (c.owner || c.status === 'human') return [];
     const parsed = readSchedule(text, now);
     const mentionsTime = Boolean(parsed.date || parsed.slot || parsed.ambiguousDay || parsed.ambiguousSlot);
-    const change = f.edit || f.explicitReturn || f.unknownOrder || f.noReturn || f.paymentIssue
+    const change = f.edit || f.explicitReturn || f.unknownOrder || f.noReturn || f.paymentIssue || f.received
       || f.instructions || (!f.eta && (mentionsTime || f.address || f.online || f.cash));
     if (c.operation) {
       if (change || f.human) c.reviewAfterWrite = true;
@@ -346,6 +354,7 @@ export class Agent {
     }
     if (f.refund) return answer(l.noPromise);
     if (f.secrets) return answer(t('secrets'));
+    if (f.received) return escalate(c, now, 'received');
     if (c.status === 'resolved') {
       const last = c.events.findLast(event => event.type === 'tms_verified');
       // Suppress duplicate evaluator confirmations. The interactive UI can
@@ -367,15 +376,15 @@ export class Agent {
     if (f.human) return escalate(c, now, 'requested');
     if (f.resume || (!c.manualLanguage && requestedLanguage(text))) return answer(f.resume && t('resumed'), restate());
     if (f.greeting) return answer(t('hi'), restate());
-    if (f.thanks) return answer(t('welcome'), restate());
+    if (f.thanks && !(previous && f.confirmed)) return answer(t('welcome'), restate());
     if (f.offTopic) return answer(restate());
     if (f.paymentIssue) return escalate(c, now, 'payment');
     if (f.instructions) return escalate(c, now, 'instructions');
     if (previous && f.confirmed) {
       const actions = previous.actions || [previous];
       const booking = actions.find(action => action.type === 'reattempt');
-      if (booking && !eligible(booking.body.date, now)) {
-        return book(c, now, { ambiguousDay: true, slot: booking.body.slot });
+      if (booking && (!eligible(booking.body.date, now) || !availablePeriods(booking.body.date, now).includes(booking.body.slot))) {
+        return book(c, now, booking.body);
       }
       const operations = actions.map(({ type, body }, i) => operation({
         type, body, id: i === 0 ? previous.id : previous.id + ':' + i
@@ -481,6 +490,10 @@ export class Agent {
     if (f.address || (c.step === 'address' && !f.cash && !f.noReturn && !mentionsTime && !f.confirmed)
       || (c.reason === 'ADDRESS_ISSUE' && !c.step && !mentionsTime && !f.cash && !f.noReturn)) {
       return this.collectAddress(c, text, now);
+    }
+    if (f.flexible && !parsed.ambiguousDay && !parsed.ambiguousSlot && !parsed.slot && !f.explicitReturn) {
+      const date = parsed.date || c.schedule?.date || availableDates(now)[0];
+      return book(c, now, { date, slot: availablePeriods(date, now)[0] });
     }
     if (mentionsTime) {
       return book(c, now, parsed, f.noReturn ? t('keep') : f.cash ? t('cash') : undefined);

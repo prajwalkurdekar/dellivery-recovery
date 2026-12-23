@@ -10,6 +10,8 @@ Try [a disputed refusal in Hinglish](https://dellivery-production.up.railway.app
 
 Requires Node.js 22.14 or newer. Run `npm ci`, `npm run build` and `npm start`, then open http://127.0.0.1:3000. The landing page links to the instant practice demo at `/demo` and the operations dashboard at `/ops`. Choose a failure scenario, type a custom message or use a quick reply, and choose a language manually or leave detection on. Practice changes appear in the sample shipment timeline and never write to the live TMS.
 
+The default local booking cutoffs are noon for morning, 5 pm for afternoon and 10 pm for evening in India. These are pilot settings. To change them, set `SLOT_CUTOFFS_IST` to three increasing comma-separated 24-hour times such as `12:00,17:00,22:00`. The agent checks them when preparing a suggestion and again at confirmation.
+
 ### Pair a phone
 
 1. Open the demo on the laptop and choose **Pair a phone**.
