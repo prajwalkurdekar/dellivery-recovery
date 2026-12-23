@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { languages, languageOf, opening } from './locales.mjs';
 import { keyScope, matches, TmsError } from './tms.mjs';
+import { tryInterpret } from './provider.mjs';
 
 const confirm = /^(?:yes|correct|confirm|ok(?:ay)?|sure|haan|ha|sahi|हाँ|हां|जी|बिल्कुल|सही|ठीक|ஆமாம்|ஆம்|சரி|aamam|sari)(?:[\s,.!।]+(?:yes|correct|confirmed|confirm|please|go ahead|haan|sahi|hai|theek|ठीक|है|सही|जी|आम|சரி|தான்|செய்யுங்கள்|do it|please do))*[\s,.!।]*$/iu;
 const stop = /^(?:stop|unsubscribe|opt[ -]?out|बंद करो|संदेश बंद करें|நிறுத்து)[\s.!।]*$/iu;
@@ -8,6 +9,7 @@ const refund = /\b(?:refund|discount|free delivery)\b|रिफंड|छूट|
 const abusive = /\b(?:fuck\w*|idiots?|stupid|idiot|bastard|asshole|shut up|chutiya)\b|बेवकूफ|முட்டாள்/iu;
 const returnRequest = /\b(?:return it|return to seller|cancel|refuse|never ordered|didn.t order|did not order|not my order|nahi (?:chahiye|order)|order nahi|wapas)\b|वापस|नहीं चाहिए|नहीं मंगाया|திருப்பி|வேண்டாம்|ஆர்டர் செய்யவில்லை/iu;
 const prepaid = /\b(?:prepaid|pay online|upi|payment link|online (?:pay|payment))\b|प्रीपेड|ऑनलाइन|முன்பணம்|ஆன்லைன்/iu;
+const rejectsPrepaid = /\b(?:no prepaid|no online payment|don.t (?:want prepaid|want to pay online)|prepaid nahi)\b|प्रीपेड नहीं|முன்பணம் வேண்டாம்/iu;
 const slots = {
   morning: /\b(?:morning|subah|savere|kaalai)\b|सुबह|காலை/iu,
   afternoon: /\b(?:afternoon|dopahar|madhiyam)\b|दोपहर|மதியம்/iu,
@@ -70,8 +72,8 @@ function addressFrom(text, city, existing = {}) {
 }
 
 export class Agent {
-  constructor({ store, tms, now = () => new Date() } = {}) {
-    Object.assign(this, { store, tms, now });
+  constructor({ store, tms, now = () => new Date(), providers = [] } = {}) {
+    Object.assign(this, { store, tms, now, providers });
   }
 
   async start(awb, key) {
@@ -102,10 +104,12 @@ export class Agent {
     action.dispatched = true;
     this.store.save(c);
     try {
+      let shipment;
       if (wasDispatched) {
-        if (!matches(await this.tms.shipment(c.key, c.awb), action)) await this.tms.apply(c.key, c.awb, action);
+        shipment = await this.tms.shipment(c.key, c.awb);
+        if (!matches(shipment, action)) shipment = await this.tms.apply(c.key, c.awb, action);
       } else {
-        await this.tms.apply(c.key, c.awb, { ...action, dispatched: false });
+        shipment = await this.tms.apply(c.key, c.awb, { ...action, dispatched: false });
       }
       c.events.push({ type: 'tms_verified', action: action.type, at: now.toISOString() });
       c.status = c.status === 'opted_out' ? 'opted_out' : 'resolved';
@@ -113,7 +117,8 @@ export class Agent {
       c.operation = null;
       c.resolvedAt = now.toISOString();
       return action.type === 'opt-out' || !notify || c.status === 'opted_out' ? []
-        : reply(c, l.done + label(c, action), now);
+        : reply(c, action.type === 'payment-mode' && shipment.payment_mode?.toLowerCase() === 'prepaid_pending'
+          ? l.paymentPending : l.done + label(c, action), now);
     } catch (error) {
       if (error instanceof TmsError && !error.uncertain && !wasDispatched && action.type !== 'opt-out') {
         c.events.push({ type: 'tms_rejected', status: error.status, at: now.toISOString() });
@@ -137,7 +142,7 @@ export class Agent {
     const text = rawText.trim().normalize('NFKC')
       .replace(/[०-९]/gu, digit => String(digit.codePointAt(0) - 0x0966))
       .replace(/[௦-௯]/gu, digit => String(digit.codePointAt(0) - 0x0be6));
-    c.language = languageOf(text, c.language);
+    if (!c.manualLanguage) c.language = languageOf(text, c.language);
     const l = languages[c.language];
     c.messages.push({ role: 'customer', text: rawText, at: now.toISOString() });
     const operation = proposal => ({ ...proposal, id: digest(`${c.id}:${proposal.id}`) });
@@ -184,6 +189,31 @@ export class Agent {
     c.proposal = null;
     let proposal;
     const parsed = schedule(text, now);
+    let intent;
+    if (this.providers.length && !parsed.date && !parsed.slot && !confirm.test(text)
+      && !returnRequest.test(text) && !prepaid.test(text) && !/\b\d{6}\b/u.test(text)
+      && (c.modelCalls || 0) < 8) {
+      for (const provider of this.providers) {
+        if ((c.modelCalls || 0) >= 8) break;
+        c.modelCalls = (c.modelCalls || 0) + 1;
+        const result = await tryInterpret(provider, text, c.language, c.reason);
+        if (result?.intent && result.intent !== 'unclear') {
+          intent = result.intent;
+          if (intent === 'reattempt' && !/\b(?:not|don't|cannot|never|nahi|nahin)\b|नहीं|வேண்டாம்/u.test(text)) {
+            if (result.dayOffset !== undefined) {
+              parsed.date = new Date(Date.parse(dateFormat.format(now))
+                + result.dayOffset * 86400000).toISOString().slice(0, 10);
+            }
+            parsed.slot = result.slot;
+          }
+          break;
+        }
+      }
+    }
+    if (intent === 'human') {
+      c.status = 'escalated';
+      return reply(c, l.human, now);
+    }
     if ((parsed.date || parsed.slot) && !returnRequest.test(text)) {
       const date = parsed.date || c.schedule?.date || (previous?.type === 'reattempt' ? previous.body.date : undefined);
       const slot = parsed.slot || c.schedule?.slot || (previous?.type === 'reattempt' ? previous.body.slot : undefined);
@@ -196,9 +226,9 @@ export class Agent {
         return reply(c, l.bye, now);
       }
       proposal = { type: 'rto', body: { reason: 'customer_refused' } };
-    } else if (prepaid.test(text) && !/\b(?:no|not|don.t|nahi)\b|नहीं|வேண்டாம்/iu.test(text)) {
+    } else if (prepaid.test(text) && !rejectsPrepaid.test(text)) {
       proposal = { type: 'payment-mode', body: { mode: 'prepaid' } };
-    } else if (/\b\d{6}\b/u.test(text) || c.reason === 'ADDRESS_ISSUE') {
+    } else if (/\b\d{6}\b/u.test(text) || c.reason === 'ADDRESS_ISSUE' || intent === 'address') {
       const body = addressFrom(text, c.city, c.addressDraft);
       c.addressDraft = body;
       if (body.pincode && body.line1 && body.city) {

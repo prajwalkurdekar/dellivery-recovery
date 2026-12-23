@@ -111,7 +111,7 @@ export function matches(shipment, { type, body }) {
     && shipment.next_attempt?.slot === body.slot;
   if (type === 'address') return ['line1', 'city', 'pincode', 'landmark']
     .every(field => String(shipment.address?.[field] ?? '') === String(body[field] ?? ''));
-  if (type === 'payment-mode') return shipment.payment_mode?.toLowerCase() === 'prepaid';
+  if (type === 'payment-mode') return ['prepaid', 'prepaid_pending'].includes(shipment.payment_mode?.toLowerCase());
   if (type === 'opt-out') return shipment.opted_out === true;
   return ['RTO', 'RTO_CONFIRMED'].includes(shipment.status?.toUpperCase());
 }

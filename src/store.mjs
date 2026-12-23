@@ -48,4 +48,8 @@ export class Store {
   all() {
     return this.db.prepare('SELECT content FROM conversations').all().map(row => this.decode(row.content));
   }
+
+  findByCustomerToken(token) {
+    return this.all().find(c => c.customerToken === token);
+  }
 }

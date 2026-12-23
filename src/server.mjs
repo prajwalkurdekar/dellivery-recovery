@@ -1,9 +1,14 @@
 import { createServer } from 'node:http';
+import { randomBytes, timingSafeEqual } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
+import { extname, resolve, sep } from 'node:path';
 import { Agent } from './agent.mjs';
 import { Store } from './store.mjs';
 import { TmsClient, TmsError } from './tms.mjs';
 import { languages } from './locales.mjs';
 import { pathToFileURL } from 'node:url';
+import { PracticeTms, scenarios } from './practice.mjs';
+import { providerFromEnv } from './provider.mjs';
 
 function send(response, status, data) {
   response.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
@@ -21,9 +26,48 @@ async function bodyOf(request) {
   return body;
 }
 
-export function makeServer({ store = new Store(), tms = new TmsClient(), now,
+function canInvite(request) {
+  const secret = process.env.CUSTOMER_INVITE_SECRET;
+  const supplied = request.headers.authorization || '';
+  if (!secret || secret.length < 24 || supplied.length !== secret.length + 7) return false;
+  const expected = Buffer.from('Bearer ' + secret);
+  const actual = Buffer.from(supplied);
+  return actual.length === expected.length && timingSafeEqual(actual, expected);
+}
+
+function customerView(c) {
+  return {
+    conversation_id: c.id, practice: c.audience === 'practice', language: c.language,
+    manual_language: Boolean(c.manualLanguage),
+    status: c.status, messages: c.messages.map(({ role, text, at }) => ({ role, text, at })),
+    proposal: c.proposal && !c.operation ? c.proposal.type : null,
+    reason: c.reason
+  };
+}
+
+const types = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.png': 'image/png', '.woff2': 'font/woff2' };
+const dist = resolve('dist');
+async function servePage(path, response) {
+  const file = resolve(dist, path.startsWith('/assets/') ? '.' + path : 'index.html');
+  if (!file.startsWith(dist + sep) || !types[extname(file)]) return send(response, 404, { error: 'Not found' });
+  try {
+    const content = await readFile(file);
+    response.writeHead(200, {
+      'Content-Type': types[extname(file)], 'Cache-Control': path.startsWith('/assets/') ? 'public, max-age=31536000, immutable' : 'no-store',
+      'Referrer-Policy': 'no-referrer', 'X-Content-Type-Options': 'nosniff'
+    });
+    return response.end(content);
+  } catch {
+    return send(response, 404, { error: 'Web app has not been built. Run npm run build.' });
+  }
+}
+
+export function makeServer({ store = new Store(), tms = new TmsClient(), now, providers =
+  [providerFromEnv('AI_PRIMARY'), providerFromEnv('AI_BACKUP')].filter(Boolean),
   evalEnabled = process.env.ENABLE_EVAL_HOOKS === 'true' } = {}) {
-  const agent = new Agent({ store, tms, now });
+  const agent = new Agent({ store, tms, now, providers });
+  const practice = new Agent({ store, tms: new PracticeTms(), now, providers });
+  const agentFor = c => c.audience === 'practice' ? practice : agent;
   const locks = new Map();
   const locked = async (id, execute) => {
     const previous = locks.get(id) || Promise.resolve();
@@ -41,7 +85,7 @@ export function makeServer({ store = new Store(), tms = new TmsClient(), now,
       void locked(id, async () => {
         const c = store.get(id);
         if (c.operation) {
-          await agent.advance(c);
+          await agentFor(c).advance(c);
           store.save(c);
           return;
         }
@@ -66,8 +110,68 @@ export function makeServer({ store = new Store(), tms = new TmsClient(), now,
   const server = createServer(async (request, response) => {
     const path = new URL(request.url, 'http://localhost').pathname;
     if (request.method === 'GET' && path === '/health') return send(response, 200, { ok: true });
-    if (!evalEnabled || request.method !== 'POST') return send(response, 404, { error: 'Not found' });
+    if (request.method === 'GET' && !path.startsWith('/api/')) return servePage(path, response);
     try {
+      if (request.method === 'POST' && path === '/api/demo/conversations') {
+        const { scenario, language } = await bodyOf(request);
+        if (!Object.hasOwn(scenarios, scenario) || !Object.hasOwn(languages, language)) {
+          return send(response, 400, { error: 'Unknown scenario or language' });
+        }
+        const awb = randomBytes(16).toString('hex');
+        const c = await practice.start(awb, `practice:${scenario}:${language}:${awb}`);
+        c.audience = 'practice';
+        store.save(c);
+        return send(response, 200, customerView(c));
+      }
+      if (request.method === 'POST' && path === '/api/customer/invitations') {
+        if (!canInvite(request)) return send(response, 404, { error: 'Not found' });
+        const { awb } = await bodyOf(request);
+        const key = process.env.TMS_SANDBOX_KEY;
+        if (typeof awb !== 'string' || !/^[a-z0-9_-]{1,160}$/i.test(awb) || !key) {
+          return send(response, 400, { error: 'A shipment and configured TMS tenant are required' });
+        }
+        const c = await agent.start(awb, key);
+        return locked(c.id, async () => {
+          const current = store.get(c.id);
+          current.customerToken ||= randomBytes(24).toString('hex');
+          store.save(current);
+          return send(response, 200, { path: '/chat#' + current.customerToken });
+        });
+      }
+      if (path === '/api/customer/conversation') {
+        const token = request.headers.authorization?.match(/^Bearer ([a-f0-9]{32}|[a-f0-9]{48})$/)?.[1];
+        const c = token?.length === 32 ? store.get(token) : token ? store.findByCustomerToken(token) : null;
+        if (!c || (token.length === 32 && c.audience !== 'practice')) return send(response, 404, { error: 'Chat not found' });
+        if (request.method === 'GET') return send(response, 200, customerView(c));
+        if (request.method !== 'POST') return send(response, 405, { error: 'Method not allowed' });
+        const { text, language, message_id: messageId } = await bodyOf(request);
+        if (typeof text !== 'string' && language !== 'auto' && !Object.hasOwn(languages, language)) {
+          return send(response, 400, { error: 'Enter a message or choose a language' });
+        }
+        if (typeof text === 'string' && (!text.trim() || text.length > 3000)) {
+          return send(response, 400, { error: 'Invalid message' });
+        }
+        const result = await locked(c.id, async () => {
+          const latest = store.get(c.id);
+          if (language === 'auto') latest.manualLanguage = false;
+          else if (Object.hasOwn(languages, language)) {
+            latest.language = language;
+            latest.manualLanguage = true;
+          }
+          if (typeof text === 'string') {
+            if (typeof messageId !== 'string' || !/^[a-f0-9-]{36}$/.test(messageId)) throw new TypeError();
+            const ids = latest.customerMessageIds ||= [];
+            if (!ids.includes(messageId)) {
+              ids.push(messageId);
+              await agentFor(latest).turn(latest, text);
+            }
+          }
+          store.save(latest);
+          return customerView(latest);
+        });
+        return send(response, 200, result);
+      }
+      if (!evalEnabled || request.method !== 'POST') return send(response, 404, { error: 'Not found' });
       if (path === '/api/eval/conversations') {
         const { awb, tms_api_key: key } = await bodyOf(request);
         if (typeof awb !== 'string' || !/^[a-z0-9_-]{1,160}$/i.test(awb)

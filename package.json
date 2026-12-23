@@ -2,10 +2,26 @@
   "name": "dellivery-recovery",
   "private": true,
   "type": "module",
-  "engines": { "node": ">=22.14" },
+  "engines": {
+    "node": ">=22.14"
+  },
   "scripts": {
     "start": "node --env-file-if-exists=.env src/server.mjs",
     "test": "node --test",
-    "test:sandbox": "node scripts/sandbox-check.mjs"
+    "test:sandbox": "node scripts/sandbox-check.mjs",
+    "build": "tsc --noEmit && vite build",
+    "dev": "vite",
+    "test:browser": "playwright test"
+  },
+  "dependencies": {
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.1",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "typescript": "^7.1.2",
+    "vite": "^6.4.6"
   }
 }
