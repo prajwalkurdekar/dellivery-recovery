@@ -88,7 +88,7 @@
 .ops-timeline li { padding: 5px 10px 13px; display: grid; gap: 3px; }
 .ops-timeline time, .ops-timeline li span { color: #51685a; font-size: 13px; }
 .ops-error { color: #8a2920; background: #fff1ed; border: 1px solid #edc5bd; margin: 0 0 10px; padding: 10px 12px; border-radius: 8px; }
-.ops-back, .ops-mobile-actions { display: none; }
+.ops-back, .ops-mobile-sample, .ops-detail-actions:empty { display: none; }
 .staff-label { color: #3a604c; font-weight: 650; font-size: 11px; margin-bottom: 5px; display: block; }
 .ops-link { color: #245543; text-underline-offset: 3px; font-size: 13px; display: inline-flex; align-items: center; min-height: 44px; }
 
@@ -110,12 +110,11 @@
   .ops-shipment-heading { flex: 1; }
   .ops-shipment-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 3px 6px; }
   .ops-shipment-title .op-badge { font-size: 11px; padding: 2px 6px; }
-  .ops-detail-actions { display: none; }
-  .ops-mobile-actions { display: block; position: relative; flex: none; }
-  .ops-mobile-actions summary { display: grid; place-items: center; list-style: none; width: 44px; height: 44px; font-weight: 750; font-size: 22px; cursor: pointer; border: 1px solid #c4d4c7; border-radius: 9px; background: #f7faf5; }
-  .ops-mobile-actions summary::-webkit-details-marker { display: none; }
-  .ops-actions-menu { position: absolute; z-index: 2; top: calc(100% + 5px); right: 0; width: max-content; max-width: 230px; padding: 5px; border: 1px solid #c4d4c7; border-radius: 9px; box-shadow: 0 5px 16px #18312922; background: #fcfdf9; }
-  .ops-actions-menu a, .ops-actions-menu button { display: flex; align-items: center; min-height: 44px; padding: 7px 8px; width: 100%; text-align: left; }
+  .ops-detail-actions { flex: none; }
+  .ops-desktop-sample, .ops-resolve span { display: none; }
+  .ops-detail-actions:not(:has(.ops-resolve)) { display: none; }
+  .ops-shell .ops-resolve:not(.op-primary):not(.ops-row) { font-size: 13px; padding: 6px 8px; }
+  .ops-mobile-sample { display: inline-flex; align-items: center; min-height: 44px; color: #285e43; font-size: 13px; }
   .ops-tabs { padding: 0 8px 4px; gap: 4px; }
   .ops-tabs button:not(.op-primary):not(.ops-row) { border-color: transparent; background: transparent; font-size: 13px; }
   .ops-tabs button[aria-pressed=true]:not(.op-primary):not(.ops-row) { background: #e4efe1; }
@@ -132,4 +131,8 @@
   .ops-main.has-selection .ops-detail { border-radius: 0; border: 0; }
   .ops-detail-header { padding-top: 3px; padding-bottom: 5px; }
   .ops-composer-notice { display: none; }
+}
+
+@media (max-width: 350px) {
+  .ops-detail-header p { display: none; }
 }

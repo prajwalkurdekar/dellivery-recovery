@@ -78,7 +78,6 @@ export function Ops() {
   const [resizing, setResizing] = useState(false);
   const workspace = useRef<HTMLElement>(null);
   const drag = useRef<{ id: number; startX: number; width: number } | null>(null);
-  const mobileActions = useRef<HTMLDetailsElement>(null);
   const activeAction = useRef(false);
   const revision = useRef(0);
   const replyAttempt = useRef<{ caseId: string; text: string; id: string } | null>(null);
@@ -106,25 +105,6 @@ export function Ops() {
     observer.observe(element);
     return () => observer.disconnect();
   }, [token]);
-
-  useEffect(() => {
-    if (!selected) return;
-    const dismiss = (event: Event) => {
-      const menu = mobileActions.current;
-      if (menu?.open && (event instanceof KeyboardEvent
-        ? event.key === 'Escape'
-        : event.target instanceof Node && !menu.contains(event.target))) {
-        menu.open = false;
-        if (event instanceof KeyboardEvent) menu.querySelector('summary')?.focus();
-      }
-    };
-    document.addEventListener('pointerdown', dismiss);
-    document.addEventListener('keydown', dismiss);
-    return () => {
-      document.removeEventListener('pointerdown', dismiss);
-      document.removeEventListener('keydown', dismiss);
-    };
-  }, [selected]);
 
   useEffect(() => {
     const viewport = window.visualViewport;
@@ -272,19 +252,6 @@ export function Ops() {
   const metrics = queue?.metrics;
   const activePreview = preview?.id === selected && preview.sourceText === draft ? preview.value : null;
   const visibleTimeline = record?.timeline.filter(event => full || !event.type.startsWith('message_'));
-  function caseActions(compact = false) {
-    if (!record) return null;
-    return <>
-      {record.customerPath && <a href={record.customerPath} target="_blank" rel="noreferrer"
-        onClick={() => { if (compact && mobileActions.current) mobileActions.current.open = false; }}>Open sample customer chat ↗</a>}
-      {record.mine && !readOnly && <button type="button" disabled={busy || record.pending}
-        onClick={() => {
-          if (compact && mobileActions.current) mobileActions.current.open = false;
-          void perform<CaseDetail>('resolve', {}, applyCaseUpdate);
-        }}>Resolve case</button>}
-    </>;
-  }
-  const hasActions = Boolean(record && (record.customerPath || (record.mine && !readOnly)));
 
   return <div className={`ops-shell ${token ? 'has-workspace' : ''} ${selected ? 'has-case' : ''}`}>
     <header className="ops-top">
@@ -397,17 +364,18 @@ export function Ops() {
               <div className="ops-shipment-heading"><p>{record.brand} · {langLabels[record.language]}</p>
                 <div className="ops-shipment-title"><h2>{record.awb}</h2><Badge value={record.status} /></div>
               </div>
-              <div className="ops-detail-actions">{caseActions()}</div>
-              {hasActions && <details className="ops-mobile-actions" ref={mobileActions} key={record.id}>
-                <summary aria-label="Case actions" title="Case actions">···</summary>
-                <div className="ops-actions-menu">{caseActions(true)}</div>
-              </details>}
+              <div className="ops-detail-actions">
+                {record.customerPath && <a className="ops-desktop-sample" href={record.customerPath} target="_blank" rel="noreferrer">Open sample customer chat ↗</a>}
+                {record.mine && !readOnly && <button type="button" className="ops-resolve" aria-label="Resolve case" disabled={busy || record.pending}
+                  onClick={() => void perform<CaseDetail>('resolve', {}, applyCaseUpdate)}>Resolve<span> case</span></button>}
+              </div>
             </header>
             <div className="ops-tabs" role="group" aria-label="Shipment views">
               <button type="button" aria-pressed={panel === 'conversation'} onClick={() => setPanel('conversation')}>Conversation</button>
               <button type="button" aria-pressed={panel === 'timeline'} onClick={() => setPanel('timeline')}>Timeline</button>
             </div>
             {panel === 'timeline' ? <div className="ops-timeline">
+              {record.customerPath && <a className="ops-mobile-sample" href={record.customerPath} target="_blank" rel="noreferrer">Open sample customer chat ↗</a>}
               <label><input type="checkbox" checked={full} onChange={e => setFull(e.target.checked)} /> Include conversation events</label>
               <ol>{visibleTimeline?.map((event, index) => <li key={index}>
                 <time dateTime={event.at}>{dateTime.format(new Date(event.at))} IST</time>

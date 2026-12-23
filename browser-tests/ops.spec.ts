@@ -3,9 +3,9 @@ import type { Page } from '@playwright/test';
 
 async function readSampleLink(page: Page, mobile: boolean) {
   await expect(page.getByRole('heading', { name: 'DLV-24081' })).toBeVisible();
-  if (mobile) await page.getByLabel('Case actions').click();
+  if (mobile) await page.getByRole('button', { name: 'Timeline', exact: true }).click();
   const link = await page.getByRole('link', { name: /Open sample customer chat/ }).getAttribute('href');
-  if (mobile) await page.keyboard.press('Escape');
+  if (mobile) await page.getByRole('button', { name: 'Conversation', exact: true }).click();
   return link;
 }
 
@@ -109,10 +109,15 @@ test('mobile case header uses one row for identity and gives the conversation ro
   const thread = await page.getByRole('log', { name: 'Shipment conversation' }).boundingBox();
   expect(thread && header ? thread.y - header.y : Infinity).toBeLessThan(120);
   await expect(page.getByRole('separator', { name: 'Resize shipment queue' })).toBeHidden();
-  await page.getByLabel('Case actions').click();
-  await expect(page.getByRole('link', { name: /Open sample customer chat/ })).toBeVisible();
-  await page.keyboard.press('Escape');
-  await expect(page.getByRole('link', { name: /Open sample customer chat/ })).toBeHidden();
+  await expect(page.getByLabel('Case actions')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Resolve case' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Take over' }).click();
+  const resolve = page.getByRole('button', { name: 'Resolve case' });
+  await expect(resolve).toBeInViewport({ ratio: 1 });
+  const ownedHeader = await page.locator('.ops-detail-header').boundingBox();
+  expect(ownedHeader?.height).toBeLessThan(68);
+  await resolve.click();
+  await expect(page.getByText('This case is read-only.')).toBeVisible();
 });
 
 test('desktop divider resizes both panes and remembers the chosen width', async ({ page }) => {
