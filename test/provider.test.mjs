@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { geminiTranslatorFromEnv, maskForProvider, tryInterpret } from '../src/provider.mjs';
+import { geminiTranslatorFromEnv, maskForProvider, maskTranslationPhones, tryInterpret } from '../src/provider.mjs';
 import { Agent } from '../src/agent.mjs';
 
 test('backup model can suggest a slot but only customer confirmation writes it', async () => {
@@ -35,7 +35,7 @@ test('provider only receives allowlisted words and output cannot be a write comm
   assert.equal(await tryInterpret({ interpret: async () => { throw new Error('down'); } }, text, 'en', ''), null);
 });
 
-test('Gemini translation retains ordinary wording and withholds private message details', async () => {
+test('Gemini translation preserves the full wording and withholds only the phone number', async () => {
   const previous = process.env.GEMINI_API_KEY;
   process.env.GEMINI_API_KEY = 'fake-test-key';
   try {
@@ -43,20 +43,27 @@ test('Gemini translation retains ordinary wording and withholds private message 
       assert.match(url, /^https:\/\/generativelanguage\.googleapis\.com\//);
       const payload = JSON.parse(options.body);
       const input = JSON.parse(payload.contents[0].parts[0].text);
-      assert.match(input.text, /please deliver the parcel tomorrow afternoon/);
-      assert.match(input.text, /i will be home/);
-      assert.doesNotMatch(input.text, /rao|maple|\d|example\.com/i);
-      assert.match(input.text, /\[masked\]/);
-      return Response.json({ candidates: [{ content: { parts: [{ text: '{"text":"நாளை மதியம் டெலிவரி செய்யுங்கள். [masked]"}' }] } }] });
+      assert.match(input.text, /Please deliver the parcel tomorrow afternoon/);
+      assert.match(input.text, /I will be home/);
+      assert.match(input.text, /Jane Rao, Flat 42, Maple Road, pincode 560038\./);
+      assert.doesNotMatch(input.text, /98765|43210|\+91/u);
+      assert.match(input.text, /\[phone hidden\]/);
+      return Response.json({ candidates: [{ content: { parts: [{ text: '{"text":"நாளை மதியம் டெலிவரி செய்யுங்கள். [phone hidden]"}' }] } }] });
     });
     const translated = await provider.translate({
       from: 'en', to: 'ta',
-      text: 'Please deliver the parcel tomorrow afternoon. I will be home. Jane Rao, jane@example.com. Flat 42, Maple Road.'
+      text: 'Please deliver the parcel tomorrow afternoon. I will be home. Jane Rao, Flat 42, Maple Road, pincode 560038. Call +91 98765 43210.'
     });
     assert.equal(translated.redacted, true);
-    assert.match(translated.text, /\[masked\]/);
+    assert.match(translated.text, /\[phone hidden\]/);
   } finally {
     if (previous === undefined) delete process.env.GEMINI_API_KEY;
     else process.env.GEMINI_API_KEY = previous;
   }
+});
+
+test('phone masking leaves ordinary text, PIN codes, dates, and labeled references intact', () => {
+  const text = 'Reach me at (415) 555-0134 or ९८७६५४३२१०. Order 1234567890, PIN 560038, 2026-12-22 at 9:30.';
+  assert.equal(maskTranslationPhones(text),
+    'Reach me at [phone hidden] or [phone hidden]. Order 1234567890, PIN 560038, 2026-12-22 at 9:30.');
 });

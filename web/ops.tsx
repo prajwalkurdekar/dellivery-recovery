@@ -283,7 +283,7 @@ export function Ops() {
                     <header><strong>{message.role === 'customer' ? 'Customer' : message.author || 'Delivery assistant'}</strong><time>{time.format(new Date(message.at))}</time></header>
                     <p>{message.text}</p>
                     {translations[key] && <div className="op-translation"><strong>English translation</strong><p>{translations[key].text}</p>
-                      {translations[key].redacted && <small>Masked details are available in the original message.</small>}
+                      {translations[key].redacted && <small>The phone number is visible in the original message.</small>}
                     </div>}
                     {message.role === 'customer' && !translations[key] && <button type="button" disabled={busy}
                       onClick={() => void perform<Translation>('translate', { message_index: message.index }, value => {
@@ -308,7 +308,6 @@ export function Ops() {
                     <option value="">Insert a saved reply</option>{queue?.phrases.map(phrase => <option key={phrase}>{phrase}</option>)}
                   </select>
                   {activePreview && <div className="op-translation">
-                    {activePreview.redacted && <p>Review and replace the [masked] text before sending.</p>}
                     <label>{langLabels[activePreview.target]} preview
                       <textarea rows={3} value={activePreview.text} onChange={e => setPreview({
                         id: selected, sourceText: draft, value: { ...activePreview, text: e.target.value }
@@ -316,7 +315,7 @@ export function Ops() {
                   </div>}
                   <div className="op-reply-actions">
                     <button type="button" disabled={busy || !draft.trim()} onClick={translateDraft}>Translate to {langLabels[record.language]}</button>
-                    <button className="op-primary" type="button" disabled={busy || !(activePreview?.text || draft).trim() || Boolean(activePreview?.text.includes('[masked]'))}
+                    <button className="op-primary" type="button" disabled={busy || !(activePreview?.text || draft).trim()}
                       onClick={() => send(activePreview?.text || draft, activePreview?.target)}>{activePreview ? 'Send translation' : 'Send reply'}</button>
                   </div>
                 </>}
