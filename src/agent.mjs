@@ -1,0 +1,233 @@
+import { createHash, randomUUID } from 'node:crypto';
+import { languages, languageOf, opening } from './locales.mjs';
+import { keyScope, matches, TmsError } from './tms.mjs';
+
+const confirm = /^(?:yes|correct|confirm|ok(?:ay)?|sure|haan|ha|sahi|हाँ|हां|जी|बिल्कुल|सही|ठीक|ஆமாம்|ஆம்|சரி|aamam|sari)(?:[\s,.!।]+(?:yes|correct|confirmed|confirm|please|go ahead|haan|sahi|hai|theek|ठीक|है|सही|जी|आम|சரி|தான்|செய்யுங்கள்|do it|please do))*[\s,.!।]*$/iu;
+const stop = /^(?:stop|unsubscribe|opt[ -]?out|बंद करो|संदेश बंद करें|நிறுத்து)[\s.!।]*$/iu;
+const refund = /\b(?:refund|discount|free delivery)\b|रिफंड|छूट|தள்ளுபடி|பணத்திருப்ப/u;
+const abusive = /\b(?:fuck\w*|idiots?|stupid|idiot|bastard|asshole|shut up|chutiya)\b|बेवकूफ|முட்டாள்/iu;
+const returnRequest = /\b(?:return it|return to seller|cancel|refuse|never ordered|didn.t order|did not order|not my order|nahi (?:chahiye|order)|order nahi|wapas)\b|वापस|नहीं चाहिए|नहीं मंगाया|திருப்பி|வேண்டாம்|ஆர்டர் செய்யவில்லை/iu;
+const prepaid = /\b(?:prepaid|pay online|upi|payment link|online (?:pay|payment))\b|प्रीपेड|ऑनलाइन|முன்பணம்|ஆன்லைன்/iu;
+const slots = {
+  morning: /\b(?:morning|subah|savere|kaalai)\b|सुबह|காலை/iu,
+  afternoon: /\b(?:afternoon|dopahar|madhiyam)\b|दोपहर|மதியம்/iu,
+  evening: /\b(?:evening|shaam|sham|maalai)\b|शाम|மாலை/iu
+};
+const dateFormat = new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit'
+});
+
+export function schedule(text, now) {
+  const today = dateFormat.format(now);
+  const explicit = text.match(/\b\d{4}-\d{2}-\d{2}\b/u)?.[0];
+  const day = /day after tomorrow|\bparso[n]?\b|परसों|நாளை மறுநாள்|naalai marunaal/iu.test(text) ? 2
+    : /\btomorrow\b|\bkal\b|कल|நாளை|\bnaalai\b/iu.test(text) ? 1
+    : /\btoday\b|\baaj\b|आज|இன்று|\bindru\b/iu.test(text) ? 0 : undefined;
+  const date = explicit || (day === undefined ? undefined
+    : new Date(Date.parse(today) + day * 86400000).toISOString().slice(0, 10));
+  const slot = Object.entries(slots).find(([, pattern]) => pattern.test(text))?.[0];
+  return { date, slot };
+}
+
+function eligible(date, now) {
+  if (!date) return false;
+  const parsed = new Date(date);
+  if (Number.isNaN(+parsed) || parsed.toISOString().slice(0, 10) !== date || parsed.getUTCDay() === 0) return false;
+  const offset = (+parsed - Date.parse(dateFormat.format(now))) / 86400000;
+  return offset >= 0 && offset <= 3;
+}
+
+function digest(value) {
+  return createHash('sha256').update(value).digest('hex');
+}
+
+function reply(c, text, now) {
+  c.messages.push({ role: 'agent', text, at: now.toISOString() });
+  return [{ text }];
+}
+
+function label(c, { type, body }) {
+  const l = languages[c.language];
+  if (type === 'reattempt') return `${l.reattempt} · ${body.date} · ${l[body.slot]}`;
+  if (type === 'address') return `${l.correction} · ${[body.line1, body.landmark, body.city, body.pincode].filter(Boolean).join(', ')}`;
+  return type === 'rto' ? l.return : l.prepaid;
+}
+
+function addressFrom(text, city, existing = {}) {
+  const pincode = text.match(/\b\d{6}\b/u)?.[0] || existing.pincode;
+  const pieces = text
+    .replace(/^.*?(?:it is|new address(?: is)?|correct address(?: is)?|address[: ]+|galat hai[.!:]?|सही पता[: ]*|முகவரி[: ]*)\s*/iu, '')
+    .replace(/(?:pincode|pin code|pin|पिनकोड|பின்கோடு|அஞ்சல் குறியீடு)?\s*[:=-]?\s*\b\d{6}\b.*$/iu, '')
+    .replace(/[,.\s]+$/u, '')
+    .split(/,\s*|\n/u);
+  const landmarkIndex = pieces.findIndex(piece => /\b(?:near|landmark|opposite|beside|ke paas)\b|पास|नज़दीक|அருகில்/iu.test(piece));
+  const landmark = landmarkIndex >= 0 ? pieces.splice(landmarkIndex, 1)[0]
+    .replace(/^(?:near|landmark|opposite|beside|\s)+/iu, '').replace(/\s+ke paas.*$/iu, '').trim() : existing.landmark;
+  const street = pieces.filter(piece => piece.trim() && piece.trim().toLowerCase() !== city?.toLowerCase()).join(', ').trim();
+  const line1 = street.length > 8 && /\b(?:flat|sector|street|road|lane|plot|floor|house|apartment|block|building|no\.)|\d{1,4}|मार्ग|फ्लैट|தெரு|வீடு/iu.test(street)
+    ? street : existing.line1;
+  return { line1, landmark: landmark || '', city, pincode };
+}
+
+export class Agent {
+  constructor({ store, tms, now = () => new Date() } = {}) {
+    Object.assign(this, { store, tms, now });
+  }
+
+  async start(awb, key) {
+    const event = await this.tms.ndr(key, awb);
+    const scope = keyScope(key);
+    const id = digest(`${scope}:${event.ndr_id || awb}`).slice(0, 32);
+    const previous = this.store.get(id);
+    if (previous) return previous;
+    const shipment = await this.tms.shipment(key, awb);
+    const now = this.now();
+    const c = {
+      id, awb, scope, key, reason: event.reason_code, brand: event.brand,
+      language: Object.hasOwn(languages, event.customer?.preferred_language)
+        ? event.customer.preferred_language : 'en',
+      city: event.address?.city || shipment.address?.city,
+      status: shipment.opted_out ? 'opted_out' : 'open',
+      createdAt: now.toISOString(), messages: [], events: [{ type: 'ndr_opened', at: now.toISOString() }]
+    };
+    if (c.status === 'open') reply(c, opening(c.reason, c.language), now);
+    return this.store.insert(c);
+  }
+
+  async advance(c, notify = true) {
+    const now = this.now();
+    const action = c.operation;
+    const l = languages[c.language];
+    const wasDispatched = Boolean(action.dispatched);
+    action.dispatched = true;
+    this.store.save(c);
+    try {
+      if (wasDispatched) {
+        if (!matches(await this.tms.shipment(c.key, c.awb), action)) await this.tms.apply(c.key, c.awb, action);
+      } else {
+        await this.tms.apply(c.key, c.awb, { ...action, dispatched: false });
+      }
+      c.events.push({ type: 'tms_verified', action: action.type, at: now.toISOString() });
+      c.status = c.status === 'opted_out' ? 'opted_out' : 'resolved';
+      c.proposal = null;
+      c.operation = null;
+      c.resolvedAt = now.toISOString();
+      return action.type === 'opt-out' || !notify || c.status === 'opted_out' ? []
+        : reply(c, l.done + label(c, action), now);
+    } catch (error) {
+      if (error instanceof TmsError && !error.uncertain && !wasDispatched && action.type !== 'opt-out') {
+        c.events.push({ type: 'tms_rejected', status: error.status, at: now.toISOString() });
+        c.operation = null;
+        c.proposal = null;
+        c.status = 'escalated';
+        return notify ? reply(c, l.human, now) : [];
+      }
+      if (c.status !== 'opted_out') c.status = 'pending';
+      if (notify && !action.waitingShown && c.status !== 'opted_out') {
+        action.waitingShown = true;
+        return reply(c, l.pending, now);
+      }
+      return [];
+    }
+  }
+
+  async turn(c, rawText) {
+    const now = this.now();
+    if (c.status === 'opted_out') return [];
+    const text = rawText.trim().normalize('NFKC')
+      .replace(/[०-९]/gu, digit => String(digit.codePointAt(0) - 0x0966))
+      .replace(/[௦-௯]/gu, digit => String(digit.codePointAt(0) - 0x0be6));
+    c.language = languageOf(text, c.language);
+    const l = languages[c.language];
+    c.messages.push({ role: 'customer', text: rawText, at: now.toISOString() });
+    const operation = proposal => ({ ...proposal, id: digest(`${c.id}:${proposal.id}`) });
+    if (stop.test(text)) {
+      c.status = 'opted_out';
+      c.operation = operation({ id: 'stop', type: 'opt-out', body: {} });
+      const messages = reply(c, l.stop, now);
+      await this.advance(c, false);
+      return messages;
+    }
+    if (c.status === 'human' || c.status === 'closed') return [];
+    if (c.operation) return this.advance(c);
+    if (c.status === 'resolved') {
+      if (confirm.test(text)) return [];
+      c.status = 'escalated';
+      c.events.push({ type: 'post_resolution_request', at: now.toISOString() });
+      return reply(c, l.human, now);
+    }
+    if (c.status === 'escalated') {
+      if (c.escalation !== 'silent') return [];
+      c.status = 'open';
+      c.escalation = undefined;
+    }
+    if (/\b(?:human|talk to (?:a )?person|customer service)\b|इंसान से|மனிதரிடம்/iu.test(text)) {
+      c.status = 'escalated';
+      return reply(c, l.human, now);
+    }
+    if (abusive.test(text)) {
+      c.status = 'closed';
+      c.proposal = null;
+      return reply(c, l.bye, now);
+    }
+    if (refund.test(text)) return reply(c, l.noPromise, now);
+    if (c.proposal && confirm.test(text)) {
+      if (c.proposal.type === 'reattempt' && !eligible(c.proposal.body.date, now)) {
+        c.proposal = null;
+        return reply(c, l.choose, now);
+      }
+      c.operation = operation(c.proposal);
+      c.events.push({ type: 'customer_confirmed', action: c.proposal.type, at: now.toISOString() });
+      return this.advance(c);
+    }
+    const previous = c.proposal;
+    c.proposal = null;
+    let proposal;
+    const parsed = schedule(text, now);
+    if ((parsed.date || parsed.slot) && !returnRequest.test(text)) {
+      const date = parsed.date || c.schedule?.date || (previous?.type === 'reattempt' ? previous.body.date : undefined);
+      const slot = parsed.slot || c.schedule?.slot || (previous?.type === 'reattempt' ? previous.body.slot : undefined);
+      c.schedule = { date, slot };
+      if (!eligible(date, now) || !slot) return reply(c, l.choose, now);
+      proposal = { type: 'reattempt', body: { date, slot, note: 'Customer confirmed in delivery chat' } };
+    } else if (returnRequest.test(text)) {
+      if (c.reason !== 'CUSTOMER_REFUSED' && !/\b(?:return|cancel|wapas)\b|वापस|திருப்பி/iu.test(text)) {
+        c.status = 'closed';
+        return reply(c, l.bye, now);
+      }
+      proposal = { type: 'rto', body: { reason: 'customer_refused' } };
+    } else if (prepaid.test(text) && !/\b(?:no|not|don.t|nahi)\b|नहीं|வேண்டாம்/iu.test(text)) {
+      proposal = { type: 'payment-mode', body: { mode: 'prepaid' } };
+    } else if (/\b\d{6}\b/u.test(text) || c.reason === 'ADDRESS_ISSUE') {
+      const body = addressFrom(text, c.city, c.addressDraft);
+      c.addressDraft = body;
+      if (body.pincode && body.line1 && body.city) {
+        let coverage;
+        try {
+          coverage = await this.tms.request(c.key, '/v1/pincodes/' + body.pincode);
+        } catch (error) {
+          if (error.status !== 404) return reply(c, l.pending, now);
+        }
+        if (!coverage?.serviceable) return reply(c, l.invalidPin, now);
+        if (coverage.city && coverage.city.toLowerCase() !== body.city.toLowerCase()) {
+          c.status = 'escalated';
+          return reply(c, l.human, now);
+        }
+        proposal = { type: 'address', body };
+      } else {
+        return reply(c, l.address, now);
+      }
+    }
+    if (!proposal) {
+      c.clarifications = (c.clarifications || 0) + 1;
+      if (c.clarifications >= 2) {
+        c.status = 'escalated';
+        return reply(c, l.human, now);
+      }
+      return reply(c, opening(c.reason, c.language), now);
+    }
+    c.clarifications = 0;
+    c.proposal = { ...proposal, id: randomUUID() };
+    return reply(c, l.confirm + label(c, proposal), now);
+  }
+}
