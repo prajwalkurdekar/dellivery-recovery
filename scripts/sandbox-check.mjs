@@ -35,6 +35,8 @@ const isoToday = new Intl.DateTimeFormat('en-CA', {
 const date = [1, 2, 3].map(offset => new Date(Date.parse(isoToday) + offset * 86400000))
   .find(day => day.getUTCDay() !== 0).toISOString().slice(0, 10);
 const store = new Store(mkdtempSync(join(tmpdir(), 'dellivery-sandbox-')));
+process.env.CUSTOMER_INVITE_SECRET ||= 'temporary-sandbox-check-invite-secret';
+process.env.TMS_SANDBOX_KEY ||= key;
 const server = makeServer({ store, evalEnabled: true, tms });
 server.listen(0, '127.0.0.1');
 await once(server, 'listening');
@@ -48,6 +50,23 @@ async function post(path, body) {
 try {
   const started = await post('/conversations', { awb, tms_api_key: key });
   assert.ok(started.conversation_id && started.messages[0].text);
+  const origin = `http://127.0.0.1:${server.address().port}`;
+  const invitation = await fetch(origin + '/api/customer/invitations', {
+    method: 'POST',
+    headers: { Authorization: 'Bearer ' + process.env.CUSTOMER_INVITE_SECRET, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ awb })
+  });
+  assert.equal(invitation.status, 200);
+  const { path } = await invitation.json();
+  const customerToken = path.split('#')[1];
+  const customerView = async () => {
+    const response = await fetch(origin + '/api/customer/conversation', {
+      headers: { Authorization: 'Bearer ' + customerToken }
+    });
+    assert.equal(response.status, 200);
+    return response.json();
+  };
+  assert.equal((await customerView()).practice, false);
   const route = `/conversations/${started.conversation_id}/messages`;
   const proposed = await post(route, { text: `Please deliver ${date} in the morning` });
   assert.match(proposed.messages[0].text, /Please confirm/);
@@ -58,9 +77,10 @@ try {
   assert.equal(after.next_attempt.date, date);
   assert.equal(after.next_attempt.slot, 'morning');
   assert.equal(after.timeline.length, before.timeline.length + 1);
+  assert.equal((await customerView()).status, 'resolved');
   assert.equal(dropped, true);
   assert.equal(writes, 1);
-  console.log('Passed both evaluation hooks, one lost response, concurrent confirmations, and one verified live TMS booking.');
+  console.log('Passed both evaluation hooks, private customer chat, one lost response, concurrent confirmations, and one verified live TMS booking.');
 } finally {
   server.close();
   store.db.close();
