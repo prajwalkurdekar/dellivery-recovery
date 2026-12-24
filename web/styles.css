@@ -132,6 +132,48 @@ form input { flex: 1; min-width: 0; color: var(--dark); border: 1px solid #c9d6c
 .demo-actions button { min-height: 44px; padding: 6px 11px; border: 1px solid #a8bcae; border-radius: 8px; color: #1c4935; background: #f8fbf4; font-size: 13px; font-weight: 650; }
 .demo-actions .demo-reset { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
 .demo-actions .retry-live { background: #dbefce; border-color: #93b583; }
+.workspace-sidebar { font-family: 'Plus Jakarta Sans', system-ui, sans-serif; }
+.demo-actions button, .demo-actions .ops-link, .phone-status { display: inline-flex; align-items: center; justify-content: center; gap: 7px; }
+.demo-actions .pair-trigger { background: var(--dark); color: white; border-color: var(--dark); }
+.pair-trigger svg { color: var(--mint); }
+.demo-actions .end-phone { background: white; border-color: #c2d2c5; }
+.demo-actions .ops-link { color: #264c3d; text-decoration: none; font-weight: 650; }
+.demo-actions button:hover:not(:disabled), .demo-actions .ops-link:hover { box-shadow: 0 0 0 2px #80a891; }
+.phone-status { color: #11613a; font-weight: 700; font-size: 13px; }
+.phone-status::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: #159653; box-shadow: 0 0 0 4px #d3efdb; margin-inline: 4px; }
+.workspace-sidebar .demo-timeline { background: #ffffffbd; border-radius: 15px; border-color: #d2ded1; }
+.workspace-sidebar .demo-timeline summary { display: flex; align-items: center; gap: 7px; padding-inline: 12px; }
+.demo-timeline summary::-webkit-details-marker { display: none; }
+.workspace-sidebar .demo-timeline summary span { margin-left: auto; font-variant-numeric: tabular-nums; }
+.demo-timeline[open] summary svg:last-child { transform: rotate(180deg); }
+.demo-history .transport-receipt { margin-inline: 10px; background: #e4f1e6; }
+.demo-history li { padding: 10px 5px; font-size: 12px; }
+.demo-history li > div { flex: 1; }
+.demo-history li::before { content: ''; width: 7px; height: 7px; margin-top: 5px; border-radius: 50%; background: #57866b; }
+@media (min-width: 721px) {
+  .demo-workspace .workspace-sidebar { padding-inline: 0; }
+  .demo-workspace .workspace-sidebar select { max-width: none; background: #fff; font-size: 15px; font-weight: 600; padding-inline: 14px; min-height: 48px; }
+  .demo-workspace .intro h1 { font-size: clamp(32px, 5dvh, 42px); line-height: 1.12; letter-spacing: -.05em; text-wrap: balance; }
+  .demo-workspace .intro { margin: 24px 0; }
+  .demo-mode { justify-content: space-between; }
+  .demo-actions { display: grid; grid-template-columns: auto 1fr; gap: 9px; }
+  .demo-actions .ops-link { border: 1px solid #bdcfbf; border-radius: 9px; background: #fafcf7; }
+  .demo-actions .demo-reset, .demo-actions .phone-status { grid-column: 1 / -1; }
+  .demo-actions .phone-status { grid-row: 1; justify-content: start; background: #daf1df; padding: 10px; border-radius: 10px; }
+  .demo-actions .demo-reset:not(.retry-live) { min-height: 34px; background: transparent; border: 0; }
+  .workspace-sidebar .demo-timeline { margin-top: 16px; }
+  .workspace-sidebar .demo-timeline summary { min-height: 52px; }
+}
+@media (max-width: 960px) {
+  .demo-actions .ops-prefix { display: none; }
+  .demo-actions .ops-link { text-transform: capitalize; gap: 3px; }
+}
+@media (max-width: 720px) {
+  .demo-actions:has(.phone-status) { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
+  .demo-actions .phone-status { grid-column: 1 / -1; justify-content: start; font-size: 12px; }
+  .workspace-sidebar .demo-timeline summary { font-size: 12px; gap: 5px; padding-inline: 8px; }
+  .demo-actions .pair-trigger { font-size: 12px; gap: 5px; }
+}
 .demo-timeline { margin-top: 9px; width: 100%; border: 1px solid #c8d8c7; border-radius: 9px; background: #f4f7ef; }
 .demo-timeline summary { min-height: 44px; padding: 12px 9px; cursor: pointer; font-size: 13px; font-weight: 650; -webkit-tap-highlight-color: transparent; }
 .demo-timeline summary span { margin-left: 5px; color: #416052; font-size: 11px; font-weight: 500; }

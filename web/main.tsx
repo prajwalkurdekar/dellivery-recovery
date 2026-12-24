@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { createRoot } from 'react-dom/client';
+import { Smartphone, QrCode, ArrowUpRight, ChevronDown, Package, Unplug } from 'lucide-react';
 import './styles.css';
 import { Ops } from './ops';
 import { Landing } from './landing';
@@ -307,6 +308,11 @@ function App() {
 
   const readOnly = chat?.read_only;
   const phoneControls = chat?.control === 'phone';
+  useEffect(() => {
+    if (!pairOpen || !phoneControls) return;
+    const timer = window.setTimeout(() => setPairOpen(false), 1000);
+    return () => window.clearTimeout(timer);
+  }, [pairOpen, phoneControls]);
   const live = chat?.demo_mode === 'sandbox';
   const retryLive = !live && chat?.sandbox_available;
   const resetLabel = retryLive ? 'Start live' : ui.reset;
@@ -319,7 +325,10 @@ function App() {
         <a className="wordmark" href="/" aria-label="Dellivery home"><span className="brand-mark" aria-hidden="true">D</span>Dellivery</a>
         <div className="intro">
           <p className="eyebrow">INTERACTIVE DEMO</p>
-          <h1>Recover a<br className="desktop-break" /> missed delivery.</h1>
+          <h1>{({
+            address: 'Correct a delivery address.', cash: 'Switch to prepaid.',
+            refused: 'Review a declined parcel.', future: 'Choose a later delivery.'
+          } as Record<string, string>)[scenario] || 'Recover a missed delivery.'}</h1>
         </div>
         <label className="scenario-label" htmlFor="scenario">Delivery scenario</label>
         <select id="scenario" value={scenario} disabled={busy || pairBusy || Boolean(chat?.pairing && chat.pairing.state !== 'idle')} onChange={event => {
@@ -334,12 +343,14 @@ function App() {
             : busy ? 'Opening shipment…' : 'Shipment unavailable'}
         </div>
         {chat && <div className="demo-actions">
-          <button type="button" disabled={busy} onClick={() => {
+          {phoneControls && <span className="phone-status" role="status"><Smartphone size={17} aria-hidden="true"/>Phone connected</span>}
+          <button className={phoneControls ? 'end-phone' : 'pair-trigger'} type="button" disabled={busy || pairBusy} onClick={() => {
+            if (phoneControls) { void pairAction('end'); return; }
             setPairOpen(true);
             if (!chat.pairing || chat.pairing.state === 'idle') void pairAction('start');
-          }}>{phoneControls ? 'Phone connected' : chat.pairing?.state === 'requested' ? 'Review phone request' : 'Pair a phone'}</button>
+          }}>{phoneControls ? <><Unplug size={16} aria-hidden="true"/>Disconnect</> : <><QrCode size={17} aria-hidden="true"/>{chat.pairing?.state === 'requested' ? 'Review phone request' : 'Pair a phone'}</>}</button>
           {chat.ops_path && <a className="ops-link" aria-label="Open in operations" href={chat.ops_path} target="_blank" rel="noreferrer">
-            <span><span className="ops-prefix">Open in </span>operations ↗</span>
+            <span><span className="ops-prefix">Open in </span>operations</span><ArrowUpRight size={16} aria-hidden="true"/>
           </a>}
           {(chat.messages.length > 1 || !live) && chat.pairing?.state === 'idle' &&
             <button type="button" className={'demo-reset' + (retryLive ? ' retry-live' : '')} aria-label={resetLabel} title={resetLabel}
@@ -349,8 +360,9 @@ function App() {
               </svg><span>{resetLabel}</span>
             </button>}
         </div>}
+        {!pairOpen && pairError && <p className="pair-error" role="alert">{pairError}</p>}
         {chat?.timeline && <details className="demo-timeline" open={showTimeline} onToggle={event => setShowTimeline(event.currentTarget.open)}>
-          <summary>Shipment timeline <span>{chat.shipment_label}</span></summary>
+          <summary><Package size={17} aria-hidden="true"/>Shipment timeline <span>{chat.shipment_label}</span><ChevronDown size={16} aria-hidden="true"/></summary>
           <div className="demo-history">
           {chat.transport && <TransportReceipt transport={chat.transport} pending={chat.verification_pending} />}
           <ol>{chat.timeline.map((event, index) => <li key={index}>

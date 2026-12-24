@@ -57,6 +57,8 @@ test('a decoded QR pairs one phone, keeps desktop operations, and revokes phone 
     });
     expect(duplicate.ok()).toBe(false);
     await dialog.getByRole('button', { name: 'Approve phone' }).click();
+    await expect(dialog.getByRole('heading')).toHaveText('Phone connected');
+    await expect(dialog).toBeHidden({ timeout: 2500 });
     await expect(phone.getByRole('log')).toContainText('உங்கள் டெலிவரி');
     expect(await phone.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
     const phoneDetails = await (await phone.request.get('/api/customer/conversation', check(phoneToken))).json();
@@ -64,7 +66,7 @@ test('a decoded QR pairs one phone, keeps desktop operations, and revokes phone 
     expect(phoneDetails.ops_path).toBeUndefined();
     expect((await phone.request.get('/api/ops/queue', check(phoneToken))).status()).toBe(401);
 
-    await dialog.getByRole('button', { name: 'Close pairing dialog' }).click();
+    await expect(dialog).toBeHidden();
     await expect(page.getByText('The paired phone controls customer replies.')).toBeVisible();
     const blocked = await page.request.post('/api/customer/conversation', {
       ...check(demoId!), data: { text: 'Desktop should be blocked', message_id: crypto.randomUUID() }
@@ -82,9 +84,9 @@ test('a decoded QR pairs one phone, keeps desktop operations, and revokes phone 
     await expect(phone.getByRole('log')).toContainText('உங்கள் கோரிக்கையைச் சரிபார்க்கிறேன்.');
     await ops.close();
 
-    await page.getByRole('button', { name: 'Phone connected' }).click();
-    await page.getByRole('button', { name: 'Disconnect phone' }).click();
-    await page.getByRole('button', { name: 'Close pairing dialog' }).click();
+    await expect(page.locator('.phone-status')).toHaveText('Phone connected');
+    await page.getByRole('button', { name: 'Disconnect' }).click();
+    await expect(page.getByRole('button', { name: 'Pair a phone' })).toBeVisible();
     expect((await phone.request.get('/api/customer/conversation', check(phoneToken))).status()).toBe(404);
     await expect(page.locator('form input')).toBeEnabled();
   } finally {
@@ -115,7 +117,7 @@ test('a paired phone switches from English to Tamil automatically and completes 
     await field.fill('Seri anuppunga');
     await field.press('Enter');
     await expect(phone.getByRole('log')).toContainText('டெலிவரி அமைப்பு உறுதி செய்தது');
-    await dialog.getByRole('button', { name: 'Close pairing dialog' }).click();
+    await expect(dialog).toBeHidden();
     await expect(page.getByRole('log')).toContainText('டெலிவரி அமைப்பு உறுதி செய்தது');
   } finally {
     await phoneContext.close();

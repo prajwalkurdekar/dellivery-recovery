@@ -15,7 +15,9 @@ test('a paired phone disputes a declined parcel in informal Hinglish and gets a 
     await phone.goto(link!);
     await phone.getByRole('button', { name: 'Request pairing' }).tap();
     await dialog.getByRole('button', { name: 'Approve phone' }).click();
-    await dialog.getByRole('button', { name: 'Close pairing dialog' }).click();
+    await expect(dialog.getByRole('heading')).toHaveText('Phone connected');
+    await expect(dialog).toBeHidden({ timeout: 2500 });
+    await expect(dialog).toBeHidden();
     const input = phone.locator('form input');
     const turn = async (text: string, match: RegExp) => {
       await input.fill(text);

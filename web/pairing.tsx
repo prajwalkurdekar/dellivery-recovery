@@ -45,10 +45,7 @@ export function PairDialog({ pair, busy, error, onAction, onClose }: {
       <div className="pair-buttons"><button type="button" className="pair-secondary" disabled={busy} onClick={() => onAction('end')}>Decline</button>
         <button type="button" className="pair-primary" disabled={busy} onClick={() => onAction('approve', pair.code)}>Approve phone</button></div>
     </>}
-    {pair?.state === 'paired' && <>
-      <p>The phone can send customer messages. You can keep watching the chat and open operations from this screen.</p>
-      <button type="button" className="pair-secondary" disabled={busy} onClick={() => onAction('end')}>Disconnect phone</button>
-    </>}
+    {pair?.state === 'paired' && <p role="status" className="phone-status">Ready for replies from your phone.</p>}
     {(!pair || pair.state === 'idle') && <button type="button" className="pair-primary" disabled={busy} onClick={() => onAction('start')}>Create pairing code</button>}
     {(error || qrError) && <p className="pair-error" role="alert">{error || qrError}</p>}
   </dialog>;
