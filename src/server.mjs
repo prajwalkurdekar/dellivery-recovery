@@ -11,7 +11,8 @@ import { pathToFileURL } from 'node:url';
 import { PracticeTms, scenarios } from './practice.mjs';
 import { geminiTranslatorFromEnv, providerFromEnv } from './provider.mjs';
 import { createOps } from './ops.mjs';
-import { bearer, createPairing, demoActive, pairStatus, pairView } from './pairing.mjs';
+import { bearer, createPairing, demoActive, guestCase, pairStatus, pairView } from './pairing.mjs';
+import { createDemo, demoClient } from './demo.mjs';
 
 function send(response, status, data) {
   response.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
@@ -38,7 +39,7 @@ function canInvite(request) {
   return actual.length === expected.length && timingSafeEqual(actual, expected);
 }
 
-function customerView(c, { desktop = false, now = Date.now(), pairOrigin } = {}) {
+function customerView(c, { desktop = false, now = Date.now(), pairOrigin, liveDemo } = {}) {
   return {
     conversation_id: desktop ? c.id : c.displayAwb || c.awb, practice: c.audience === 'practice', language: c.language,
     manual_language: Boolean(c.manualLanguage),
@@ -49,12 +50,18 @@ function customerView(c, { desktop = false, now = Date.now(), pairOrigin } = {})
     last_message_id: c.customerMessageIds?.at(-1),
     reason: c.reason,
     paired_device: !desktop && Boolean(c.demo && pairStatus(c, now) === 'paired'),
+    ...(c.demo ? {
+      demo_mode: c.audience === 'sandbox-demo' ? 'sandbox' : 'simulation',
+      shipment_label: c.displayAwb,
+      transport: c.transport,
+      verification_pending: Boolean(c.operation)
+    } : {}),
     control: desktop && c.demo && pairStatus(c, now) === 'paired' ? 'phone' : 'device',
     ...(desktop && c.demo ? {
+      sandbox_available: liveDemo,
       pairing: { ...pairView(c, now), origin: pairOrigin },
       ops_path: `/ops?case=${c.id}#${c.opsScope}`,
-      shipment_label: c.displayAwb,
-      timeline: c.events.map(({ type, at, action, date, slot }) => ({ type, at, action, date, slot }))
+      timeline: c.events.map(({ type, at, action, date, slot, paymentPending }) => ({ type, at, action, date, slot, paymentPending }))
     } : {})
   };
 }
@@ -82,10 +89,13 @@ export function makeServer({ store = new Store(process.env.LOCAL_DATA_DIR || '.l
   translationProviders = [geminiTranslatorFromEnv(), ...providers].filter(Boolean),
   evalEnabled = process.env.ENABLE_EVAL_HOOKS === 'true', accounts,
   pollKey = process.env.TMS_SANDBOX_KEY, pollInterval = 60000, pairOrigin = process.env.DEMO_PAIR_ORIGIN,
+  demoKey = process.env.DEMO_TMS_KEY?.trim(), demoTms = demoClient(store),
   demoOnly = process.env.DEMO_ONLY === 'true' } = {}) {
+  if (!demoOnly && demoKey && demoKey === pollKey) throw new Error('Use a separate TMS tenant for the public demo.');
   const agent = new Agent({ store, tms, now, providers });
+  const sandbox = new Agent({ store, tms: demoTms, now, providers });
   const practice = new Agent({ store, tms: new PracticeTms(), now, providers: demoOnly ? [] : providers });
-  const agentFor = c => c.audience === 'practice' ? practice : agent;
+  const agentFor = c => c.audience === 'sandbox-demo' ? sandbox : c.audience === 'practice' ? practice : agent;
   const locks = new Map();
   const locked = async (id, execute) => {
     const previous = locks.get(id) || Promise.resolve();
@@ -97,12 +107,15 @@ export function makeServer({ store = new Store(process.env.LOCAL_DATA_DIR || '.l
       if (locks.get(id) === current) locks.delete(id);
     }
   };
+  const startDemo = createDemo({ store, sandbox, practice, locked, key: demoOnly ? null : demoKey });
   const ops = createOps({
     store, practice, locked, providers: demoOnly ? [] : translationProviders,
     accounts: demoOnly ? [] : accounts, now: agent.now, operationalKey: demoOnly ? null : pollKey
   });
   const pairing = createPairing({ store, locked, now: agent.now, origin: pairOrigin });
-  const view = (c, token) => customerView(c, { desktop: token === c.id, now: +agent.now(), pairOrigin });
+  const view = (c, token) => customerView(c, {
+    desktop: token === c.id, now: +agent.now(), pairOrigin, liveDemo: Boolean(demoKey && !demoOnly)
+  });
   let pollPage = 1;
   let polling = false;
   const poll = async () => {
@@ -129,6 +142,7 @@ export function makeServer({ store = new Store(process.env.LOCAL_DATA_DIR || '.l
     const time = agent.now();
     for (const row of store.all()) {
       const { id } = row;
+      if (demoOnly && row.audience !== 'practice') continue;
       if (locks.has(id) || !updateDue(row, time)) continue;
       void locked(id, async () => {
         const c = store.get(id);
@@ -146,18 +160,23 @@ export function makeServer({ store = new Store(process.env.LOCAL_DATA_DIR || '.l
       if (path.startsWith('/api/ops/')) return await ops(request, response, url, { send, bodyOf });
       if (path === '/api/demo/pair' || path.startsWith('/api/pair/')) return await pairing.route(request, response, path, { send, bodyOf });
       if (request.method === 'POST' && path === '/api/demo/conversations') {
-        const { scenario, language } = await bodyOf(request);
-        if (!Object.hasOwn(scenarios, scenario) || !Object.hasOwn(languages, language)) {
+        const { scenario, language, start_id, fallback } = await bodyOf(request);
+        if (typeof scenario !== 'string' || typeof language !== 'string'
+          || !Object.hasOwn(scenarios, scenario) || !Object.hasOwn(languages, language)
+          || (start_id !== undefined && (typeof start_id !== 'string' || !/^[a-f0-9-]{36}$/.test(start_id)))
+          || (fallback !== undefined && typeof fallback !== 'boolean')) {
           return send(response, 400, { error: 'Unknown scenario or language' });
         }
-        const awb = randomBytes(16).toString('hex');
-        const c = await practice.start(awb, `practice:${scenario}:${language}:${awb}`);
-        c.audience = 'practice';
-        c.demo = true;
-        c.opsScope = randomBytes(24).toString('hex');
-        c.displayAwb = 'DEMO-' + awb.slice(0, 6).toUpperCase();
-        store.save(c);
-        return send(response, 200, view(c, c.id));
+        try {
+          const c = await startDemo({ scenario, language, start_id, fallback });
+          return send(response, 200, view(c, c.id));
+        } catch (error) {
+          if (!(error instanceof TmsError)) throw error;
+          if (error.status === 410) return send(response, 410, { error: 'Demo expired. Start a new shipment.' });
+          return send(response, 503, { error: error.status === 429
+            ? 'The TMS sandbox is busy. Retry shortly or use a simulated shipment.'
+            : 'Couldn’t verify a new sandbox shipment. Retry or use a simulated shipment.' });
+        }
       }
       if (request.method === 'POST' && path === '/api/customer/invitations') {
         if (demoOnly || !canInvite(request)) return send(response, 404, { error: 'Not found' });
@@ -178,7 +197,7 @@ export function makeServer({ store = new Store(process.env.LOCAL_DATA_DIR || '.l
       if (path === '/api/customer/conversation') {
         const token = bearer(request);
         const c = token?.length === 32 ? store.get(token) : token ? pairing.customer(token) || store.findByCustomerToken(token) : null;
-        if (!c || (token.length === 32 && c.audience !== 'practice')) return send(response, 404, { error: 'Chat not found' });
+        if (!c || (token.length === 32 && !guestCase(c))) return send(response, 404, { error: 'Chat not found' });
         if (demoOnly && c.audience !== 'practice') return send(response, 404, { error: 'Chat not found' });
         if (c.demo && !demoActive(c, +agent.now())) return send(response, 404, { error: 'Demo expired' });
         if (request.method === 'GET') return send(response, 200, view(c, token));
@@ -210,7 +229,7 @@ export function makeServer({ store = new Store(process.env.LOCAL_DATA_DIR || '.l
           else if (Object.hasOwn(languages, language)) {
             latest.language = language;
             latest.manualLanguage = true;
-            if (latest.audience === 'practice' && latest.status === 'open' && latest.messages.length === 1
+            if (guestCase(latest) && latest.status === 'open' && latest.messages.length === 1
               && latest.messages[0].role === 'agent') {
               latest.messages[0].text = opening(latest.reason, language);
               latest.messages[0].language = language;
@@ -248,7 +267,7 @@ export function makeServer({ store = new Store(process.env.LOCAL_DATA_DIR || '.l
       if (typeof text !== 'string' || !text.trim() || text.length > 3000) return send(response, 400, { error: 'Invalid message' });
       const messages = await locked(match[1], async () => {
         const c = store.get(match[1]);
-        if (!c) return null;
+        if (!c || guestCase(c)) return null;
         const replies = await agent.turn(c, text);
         store.save(c);
         return replies;

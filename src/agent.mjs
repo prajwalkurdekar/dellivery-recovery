@@ -93,6 +93,19 @@ function book(c, now, parsed, intro, extras = []) {
   return proposeActions(c, now, [...extras, { type: 'reattempt', body }], prefix);
 }
 
+// Only expose transport codes and timestamps. Raw TMS detail strings can contain addresses.
+function transportSnapshot(shipment, awb, time) {
+  if (shipment?.awb !== awb || typeof shipment.status !== 'string'
+    || !/^[A-Z_]{1,50}$/.test(shipment.status) || !Array.isArray(shipment.timeline)) throw new TmsError(502);
+  return {
+    status: shipment.status, checked_at: time.toISOString(),
+    payment_pending: shipment.payment_mode === 'PREPAID_PENDING',
+    timeline: shipment.timeline.filter(item => typeof item?.event === 'string' && /^[A-Z_]{1,60}$/.test(item.event)
+      && typeof item.at === 'string' && Number.isFinite(Date.parse(item.at)))
+      .map(item => ({ event: item.event, at: new Date(item.at).toISOString() }))
+  };
+}
+
 export class Agent {
   constructor({ store, tms, now = () => new Date(), providers = [] } = {}) {
     Object.assign(this, { store, tms, now, providers });
@@ -105,11 +118,13 @@ export class Agent {
   async openEvent(event, key, { audience } = {}) {
     const awb = event.awb;
     const scope = keyScope(key);
-    const id = digest(`${scope}:${event.ndr_id || awb}`).slice(0, 32);
+    const prefix = audience === 'sandbox-demo' ? 'demo:' : '';
+    const id = digest(`${prefix}${scope}:${event.ndr_id || awb}`).slice(0, 32);
     const previous = this.store.get(id);
     if (previous) return previous;
     const shipment = await this.tms.shipment(key, awb);
     const now = this.now();
+    const transport = audience === 'sandbox-demo' ? transportSnapshot(shipment, awb, now) : null;
     const c = {
       id, awb, scope, key, audience, reason: event.reason_code, brand: event.brand,
       codAmount: Number(event.cod_amount || shipment.cod_amount) || undefined,
@@ -119,6 +134,11 @@ export class Agent {
       status: shipment.opted_out ? 'opted_out' : 'open',
       createdAt: now.toISOString(), messages: [], events: [{ type: 'ndr_opened', at: now.toISOString() }]
     };
+    if (transport) {
+      c.transport = transport;
+      if (shipment.opted_out || shipment.status !== 'NDR') throw new TmsError(502);
+      if (/^[1-9]\d{5}$/.test(shipment.address?.pincode)) c.samplePin = String(shipment.address.pincode);
+    }
     if (c.status === 'open') reply(c, opening(c.reason, c.language), now);
     return this.store.insert(c);
   }
@@ -138,8 +158,10 @@ export class Agent {
       } else {
         shipment = await this.tms.apply(c.key, c.awb, { ...action, dispatched: false });
       }
+      const verifiedAt = this.now();
+      if (c.audience === 'sandbox-demo') c.transport = transportSnapshot(shipment, c.awb, verifiedAt);
       const paymentPending = action.type === 'payment-mode' && shipment.payment_mode?.toLowerCase() === 'prepaid_pending';
-      c.events.push({ type: 'tms_verified', action: action.type, at: now.toISOString(),
+      c.events.push({ type: 'tms_verified', action: action.type, at: verifiedAt.toISOString(),
         date: action.body.date, slot: action.body.slot, paymentPending });
       (c.verifiedParts ||= []).push({ type: action.type, body: action.body, paymentPending });
       // A reattempt closes the NDR. Only dispatch it once all prerequisite
@@ -153,11 +175,11 @@ export class Agent {
       resetPlan(c);
       c.operation = null;
       if (c.status === 'resolved') {
-        c.resolvedAt = now.toISOString();
+        c.resolvedAt = verifiedAt.toISOString();
         if (c.reviewAfterWrite) return escalate(c, now, 'post_resolution', verifiedSummary(c));
       }
       return action.type === 'opt-out' || !notify || c.status === 'opted_out' || c.owner ? []
-        : reply(c, verifiedSummary(c), now);
+        : reply(c, verifiedSummary(c), verifiedAt);
     } catch (error) {
       if (error instanceof TmsError && !error.uncertain && !wasDispatched && action.type !== 'opt-out') {
         c.events.push({ type: 'tms_rejected', status: error.status, at: now.toISOString() });
@@ -172,6 +194,10 @@ export class Agent {
         return [];
       }
       if (c.status !== 'opted_out') c.status = 'pending';
+      if (c.audience === 'sandbox-demo' && !action.retryLogged) {
+        action.retryLogged = true;
+        c.events.push({ type: 'tms_pending', action: action.type, at: this.now().toISOString() });
+      }
       if (notify && !action.waitingShown && c.status !== 'opted_out' && !c.owner) {
         action.waitingShown = true;
         return reply(c, l.pending, now);

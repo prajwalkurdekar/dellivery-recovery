@@ -2,13 +2,19 @@
 
 An AccioJob contest pilot for recovering failed cash-on-delivery shipments. This revision includes a responsive customer chat, a multilingual delivery agent, an operations dashboard and a local API backed by the Dellivery sandbox.
 
-[Open Dellivery](https://dellivery-production.up.railway.app) and choose a language below the demo button. Pick one of five illustrated scenarios to open a practice chat in that language. The [How it works example](https://dellivery-production.up.railway.app/#workflow) lets you confirm a delivery slot and see the sample timeline change on the same page. That example runs in the browser without creating a shipment.
+[Open the live demo](https://dellivery-production.up.railway.app/demo) or choose a language and one of five scenarios on the [home page](https://dellivery-production.up.railway.app). **Live TMS sandbox** creates a synthetic failed delivery in the contest sandbox. Confirm a change and expand **Shipment timeline** to check the AWB, latest verified status and time. **Open in operations** shows the same case. Use sample details only. The sandbox dispatches no parcels and collects no payments.
+
+If the sandbox cannot open a shipment, choose **Try again** or **Use simulation**. Simulation is clearly labelled and makes no TMS calls. **Start live** opens a fresh sandbox case. An existing live conversation keeps its AWB during outages. Unverified updates stay pending. The [How it works example](https://dellivery-production.up.railway.app/#workflow) runs entirely in the browser.
 
 Try [a disputed refusal in Hinglish](https://dellivery-production.up.railway.app/demo?scenario=refused&language=hinglish). Follow the [multilingual chat checks](docs/chat-checks.md) to test informal replies, scheduling, address corrections, payment changes, staff handoff and interrupted connections. You can switch language mid-chat. The assistant remembers preferences for this shipment and asks for confirmation before a transport change.
 
 ## Run the chat
 
-Requires Node.js 22.14 or newer. Run `npm ci`, `npm run build` and `npm start`, then open http://127.0.0.1:3000. The landing page links to the instant practice demo at `/demo` and the operations dashboard at `/ops`. Choose a failure scenario, type a custom message or use a quick reply, and choose a language manually or leave detection on. Practice changes appear in the sample shipment timeline and never write to the live TMS.
+Requires Node.js 22.14 or newer. Run `npm ci`, `npm run build` and `npm start`, then open [the local demo](http://127.0.0.1:3000/demo). Type a custom message or use a quick reply. Choose a language manually or leave detection on.
+
+For sandbox demos, create a dedicated tenant using `POST /v1/sandbox/tenants` with a JSON `name` at the [contest TMS](https://d2fx6o52qv8n2b.cloudfront.net/). Set `DEMO_TMS_KEY` in the ignored `.env` or the host's secrets and restart. Keep the staff polling key `TMS_SANDBOX_KEY` separate. A missing demo key or `DEMO_ONLY=true` selects local simulation. The evaluation hooks use the caller's own key.
+
+A new sandbox chat typically uses two TMS requests to create and read the shipment. A confirmed action normally uses two more to submit and verify it. Pincode checks, retries and multi-action requests can add calls. Ordinary chat, device sync and timeline views read local state. See the [release runbook](docs/release.md) for limits and recovery.
 
 The default local booking cutoffs are noon for morning, 5 pm for afternoon and 10 pm for evening in India. These are pilot settings. To change them, set `SLOT_CUTOFFS_IST` to three increasing comma-separated 24-hour times such as `12:00,17:00,22:00`. The agent checks them when preparing a suggestion and again at confirmation.
 
@@ -46,6 +52,7 @@ Use a sandbox tenant. The service stores its development state under the ignored
 ## Verify
 
 - Run `npm test` for local tests.
+- Run `npm run test:demo:sandbox` with a dedicated `DEMO_TMS_KEY` for a live integration check. It creates one synthetic shipment, drops the successful creation and booking responses, repeats the confirmation, and checks the ops timeline against an independent TMS read.
 - Run `npx playwright install chromium`, `npm run build` and `npm run test:browser` for phone-sized and desktop browser tests.
 - Run `npm run eval -- <path to sample_conversations.jsonl>` for the 300-case supplied replay. See the [published results and limitations](docs/evaluation.md).
 - Run `npm run test:sandbox` with `TMS_SANDBOX_KEY` in the environment, or in a local ignored `.tms-local-key` file. This creates a fresh test shipment and changes its delivery slot. The check drops one successful write response and verifies exactly one booking in the sandbox history.

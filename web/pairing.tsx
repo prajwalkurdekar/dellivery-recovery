@@ -95,10 +95,10 @@ export function PairPhone() {
   return <main className="phone-pair-screen">
     <a className="wordmark" href="/"><span className="brand-mark" aria-hidden="true">D</span>Dellivery</a>
     <section>
-      <p className="eyebrow">PRACTICE SHIPMENT</p>
+      <p className="eyebrow">DEMO SHIPMENT</p>
       <h1>{code ? 'Waiting for approval' : 'Join the delivery chat'}</h1>
       {code ? <><p>Check that this code matches the one on the laptop, then approve the connection there.</p><div className="pair-code" role="status">{code}</div></>
-        : !error && <><p>Connect this phone to send customer messages for the sample shipment.</p>
+        : !error && <><p>Reply from this phone. Use sample details only. Confirmed changes may be sent to the TMS sandbox.</p>
           <button type="button" className="pair-primary" disabled={busy || !/^[a-f0-9]{48}$/u.test(invitation)} onClick={() => void request()}>Request pairing</button></>}
       {error && <p className="pair-error" role="alert">{error}</p>}
       {!invitation && !code && !error && <p>Scan the QR code from the laptop to join.</p>}

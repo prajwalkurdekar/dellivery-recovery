@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { CSSProperties, FormEvent } from 'react';
 import { messageId } from './client';
+import { TransportReceipt, type Transport } from './transport';
 import './ops.css';
 
 const statusLabels: Record<string, string> = {
@@ -16,6 +17,7 @@ const timelineLabels: Record<string, string> = {
   ndr_opened: 'Failed delivery reported', human_takeover: 'Operator took ownership', human_resolved: 'Operator resolved the case',
   message_agent: 'Assistant message', message_customer: 'Customer message', message_staff: 'Operator reply',
   tms_verified: 'TMS update verified', tms_rejected: 'TMS rejected the update', customer_confirmed: 'Customer confirmed a change',
+  tms_pending: 'Awaiting TMS verification',
   reminder: 'In-chat reminder sent', escalated: 'Escalated to the queue', assistant_resumed: 'Delivery assistant resumed',
   post_resolution_request: 'Customer requested another change', customer_opted_out: 'Customer opted out'
 };
@@ -24,9 +26,9 @@ type CaseRow = { id: string; awb: string; brand: string; reason: string; languag
 type CaseDetail = CaseRow & {
   messages: { index: number; role: string; text: string; at: string; author?: string }[];
   timeline: { type: string; at: string; actor?: string; action?: string; date?: string; slot?: string }[];
-  mine: boolean; pending: boolean; practice: boolean; customerPath?: string
+  mine: boolean; pending: boolean; practice: boolean; customerPath?: string; transport?: Transport
 };
-type Queue = { cases: CaseRow[]; count: number; page: number; pageCount: number; guest: boolean; role: string; phrases: string[];
+type Queue = { cases: CaseRow[]; count: number; page: number; pageCount: number; guest: boolean; sandbox: boolean; role: string; phrases: string[];
   metrics: { contacted: number; resolved: number; rescueRate: number; medianMinutes: number | null } };
 type Translation = { text: string; source: string; target: string; redacted?: boolean };
 
@@ -265,7 +267,7 @@ export function Ops() {
     <header className="ops-top">
       <a className="ops-brand" href="/"><span aria-hidden="true">D</span>Dellivery <small>Operations</small></a>
       {token && <div className="ops-session">
-        <span>{queue?.guest ? 'Practice workspace' : queue?.role ? `Staff · ${queue.role}` : 'Workspace'}</span>
+        <span>{queue?.sandbox ? 'TMS sandbox' : queue?.guest ? 'Practice workspace' : queue?.role ? `Staff · ${queue.role}` : 'Workspace'}</span>
         <button type="button" onClick={() => {
           void opsRequest('/logout', token, {}).catch(() => {});
           connection.current++;
@@ -385,11 +387,13 @@ export function Ops() {
               <button type="button" aria-pressed={panel === 'timeline'} onClick={() => setPanel('timeline')}>Timeline</button>
             </div>
             {panel === 'timeline' ? <div className="ops-timeline">
+              {record.transport && <TransportReceipt transport={record.transport} pending={record.pending} />}
               {record.customerPath && <a className="ops-mobile-sample" href={record.customerPath} target="_blank" rel="noreferrer">Open sample customer chat ↗</a>}
               <label><input type="checkbox" checked={full} onChange={e => setFull(e.target.checked)} /> Include conversation events</label>
               <ol>{visibleTimeline?.map((event, index) => <li key={index}>
                 <time dateTime={event.at}>{dateTime.format(new Date(event.at))} IST</time>
-                <strong>{timelineLabels[event.type] || event.type.replaceAll('_', ' ')}</strong>
+                <strong>{record.practice && event.type === 'tms_verified' ? 'Simulated transport update'
+                  : timelineLabels[event.type] || event.type.replaceAll('_', ' ')}</strong>
                 <span>{[event.actor, event.action, event.date, event.slot].filter(Boolean).join(' · ')}</span>
               </li>)}</ol>
             </div> : <>

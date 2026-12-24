@@ -15,12 +15,15 @@ export class TmsError extends Error {
 }
 
 export class TmsClient {
-  constructor({ base = TMS_URL, fetcher = fetch, spacing = 2100, retries = 3 } = {}) {
+  constructor({ base = TMS_URL, fetcher = fetch, spacing = 2100, retries = 3,
+    reserve, maxWait = Infinity } = {}) {
     this.base = base;
     this.fetcher = fetcher;
     this.spacing = spacing;
     this.retries = retries;
     this.windows = new Map();
+    this.reserve = reserve;
+    this.maxWait = maxWait;
   }
 
   async request(key, path, { body, operation, maxRetries = this.retries } = {}) {
@@ -29,8 +32,14 @@ export class TmsClient {
       // Reserve a start time synchronously so concurrent calls share the same quota.
       const now = Date.now();
       const start = Math.max(now, this.windows.get(scope) || 0);
+      if (start - now > this.maxWait) throw new TmsError(429);
       this.windows.set(scope, start + this.spacing);
       await sleep(Math.max(0, start - now));
+      if (this.reserve) {
+        // A concurrent 429 can move the cooldown while this call is queued.
+        if (this.windows.get(scope) > Date.now()) throw new TmsError(429);
+        this.reserve(scope, path);
+      }
       let error;
       let delay;
       try {
@@ -53,7 +62,7 @@ export class TmsClient {
       } catch {
         error = new TmsError(0);
       }
-      if (!error.uncertain || attempt >= maxRetries) throw error;
+      if (!error.uncertain || attempt >= maxRetries || delay > this.maxWait) throw error;
       await sleep(Math.max(delay || 0, 250 * 2 ** attempt + Math.random() * 200));
     }
   }
@@ -82,7 +91,10 @@ export class TmsClient {
   }
 
   shipment(key, awb) {
-    return this.request(key, '/v1/shipments/' + encodeURIComponent(awb));
+    return this.request(key, '/v1/shipments/' + encodeURIComponent(awb)).then(shipment => {
+      if (shipment?.awb != null && shipment.awb !== awb) throw new TmsError(502);
+      return shipment;
+    });
   }
 
   async apply(key, awb, action) {

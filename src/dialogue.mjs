@@ -322,6 +322,9 @@ export function suggestions(c, now) {
     return [button('receive'), button('sendBack')];
   }
   if (c.step === 'address' || (!c.step && c.reason === 'ADDRESS_ISSUE')) {
+    if (c.audience === 'sandbox-demo' && c.samplePin) {
+      return [button('sample', t('sampleText').replace('560038', c.samplePin))];
+    }
     return c.audience === 'practice' ? [button('sample', t('sampleText'))] : [];
   }
   if (c.step === 'payment' || (!c.step && c.reason === 'COD_NOT_READY')) return [button('prepaid'), button('cashOption')];

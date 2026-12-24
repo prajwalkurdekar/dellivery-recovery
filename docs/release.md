@@ -2,11 +2,21 @@
 
 The [hosted pilot](https://dellivery-production.up.railway.app) includes the multilingual recovery changes from [commit 36cd859](https://github.com/prajwalkurdekar/dellivery-recovery/commit/36cd859). Its [build and test run](https://github.com/prajwalkurdekar/dellivery-recovery/actions/runs/51372694887) passed. See the [chat checks](chat-checks.md) for multilingual scenarios and expected replies.
 
-For a landing page release, check each language and scenario combination. Confirm and reset the sample chat, verify that its timeline follows the selection and check that the preview makes no API calls. Then open a practice chat and the operations dashboard. The [landing page browser tests](../browser-tests/landing.spec.ts) cover these interactions.
+For a landing page release, check each language and scenario combination. Confirm and reset the sample chat, verify that its timeline follows the selection and check that the preview makes no API calls. Then open a demo chat and the operations dashboard. The [landing page browser tests](../browser-tests/landing.spec.ts) cover these interactions.
 
 The public demo completed the disputed-refusal flow in English, Hinglish, Hindi and Tamil. A paired browser session survived redeployment and a repeated message ID preserved one copy of the message. The public evaluation routes produced a single corrected booking after concurrent confirmations. A separate Hindi request switched payment mode and scheduled a new attempt, with payment still pending. These checks used synthetic shipments and phone-sized browsers. The initial release also verified employee sign-in, staff queue access and guest isolation. Credentials and sandbox keys stay outside Git.
 
 Use one Node.js 22 server with persistent disk for the current Docker package. Serve the public origin over HTTPS. The hosting platform must keep the process and its reminder and polling jobs running between visits. Mount persistent storage at `/data` so restarts keep conversation history, operation keys and the local data key. Verify disk permissions for the container user. Use one replica while write coordination is process-local.
+
+## Interactive sandbox demo
+
+Set `DEMO_TMS_KEY` to a dedicated contest sandbox tenant on the server. Keep it separate from staff polling and evaluation. The guest can choose a supported scenario and language. The server assigns the synthetic customer name and gets the AWB from `POST /v1/sandbox/ndr`. It checks that AWB with `GET /v1/shipments/{awb}` before exposing the conversation. Guest chat and operations access are scoped to this case. Only status codes and timestamps from the TMS history are displayed.
+
+The sandbox allows 30 requests per minute per key. The demo counts network attempts in a rolling 61-second window on persistent disk. It pauses creation at 20 requests to leave capacity for in-progress cases. Each retry and pincode lookup counts. Ordinary messages and browser refreshes use local state. Keep one server replica.
+
+Starting a chat uses a random request ID that survives an interrupted connection. The server retains the assigned AWB and searches recent NDRs for the unique synthetic name if the creation response is lost. When startup fails, the visitor can retry or explicitly use simulation. For an existing live chat, verify each confirmed change against the same AWB. Reuse the operation key when retrying. A delayed read leaves a pending update and the background worker retries it. Address corrections and prepaid selection can leave the parent case in NDR. A pending payment is never proof of payment.
+
+Before publishing, check the [phone flow](chat-checks.md), compare the same AWB and receipt in operations and verify the result independently in the sandbox. Run `npm test` and `npm run test:browser` without live credentials to exercise the [transport faults](../test/demo.test.mjs) and [mobile fallback](../browser-tests/sandbox.spec.ts).
 
 ## Isolated practice preview
 
@@ -30,14 +40,14 @@ A [Cloudflare Quick Tunnel](https://developers.cloudflare.com/tunnel/get-started
 ## Judge-facing release
 
 1. Build the selected commit. Deploy it with a separate persistent volume. Keep tokens in host secrets. Set `ENABLE_EVAL_HOOKS=true` for judging and use `DEMO_ONLY=false` so the evaluator can use its own sandbox key. A default tenant is optional for the two evaluation hooks. Use sample data on public guest paths.
-2. Check `/health`, `/`, `/demo`, and `/ops` with a signed-out session. Open the site on a phone using a different network. Scan and approve a QR invitation, then verify that the laptop and phone share the same sample shipment.
+2. Configure `DEMO_TMS_KEY` and check `/health`, `/`, `/demo`, and `/ops` with a signed-out session. Open the site on a phone using a different network. Scan and approve a QR invitation, then verify that the laptop and phone share the same sandbox AWB.
 3. Run `npm run test:sandbox` against a separate test tenant. Repeat the two API calls against the candidate HTTPS origin and check its TMS result independently. Confirm one effective booking after a repeated customer confirmation. Check STOP and late replies.
 4. Restart the candidate, verify the same case and timeline still exist, and test one reminder and escalation over a restart. Keep a record of the submitted commit and the last compatible release. Do not roll back by clearing the operation history.
 5. Confirm hosting costs and availability through the required judging period before publishing. Submit the public repository, live URL, and three-line description only after these checks.
 
 ## Pilot limits
 
-- The public interactive demo uses simulated shipments. The evaluation API and the separate sandbox smoke test perform real sandbox writes.
+- The public interactive demo uses synthetic shipments in the contest sandbox. The home page preview, standalone guest dashboard and simulation fallback use sample data. Open operations directly from a live demo to inspect its sandbox shipment.
 - Two-way translation currently masks phone numbers and may pass other entered wording to the configured provider. Keep live translation disabled for real customer data until broader PII handling is in place.
 - The alternate Cloudflare and Supabase stack still needs a persistence and scheduler port. The Docker package runs the current implementation.
 - The report measures the guided replay on the supplied set. Independent accuracy, cost per rescue, and hosted availability are separate release evidence.

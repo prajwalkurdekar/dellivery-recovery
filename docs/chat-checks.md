@@ -1,6 +1,8 @@
 # Customer chat checks
 
-The [declined parcel demo](https://dellivery-production.up.railway.app/demo?scenario=refused&language=hinglish) starts a practice shipment. Pair a phone to type there while watching the same case on a laptop. To repeat a scenario, disconnect the phone and use the reset arrow. The web demo uses sample shipments. The contest evaluation routes use the caller’s sandbox key.
+Open the [declined parcel demo](https://dellivery-production.up.railway.app/demo?scenario=refused&language=hinglish). Check for **Live TMS sandbox** and expand **Shipment timeline** to see the AWB. Use fictional details. Pair a phone to reply while watching the same case on a laptop. Open **Open in operations** and compare the AWB and the verified update. Disconnect the phone and use the reset arrow to repeat a scenario.
+
+If the sandbox is busy, retry or choose **Use simulation**. A simulated run shows **No TMS writes** and can be repeated with a fresh shipment using **Start live**. Refreshing a conversation retains its mode. A pending live change should remain pending until verification succeeds. The evaluation routes use the caller’s sandbox key.
 
 ## Dispute a refusal
 

@@ -14,7 +14,10 @@ export class Store {
     this.key = readFileSync(path);
     this.db = new DatabaseSync(directory + '/conversations.sqlite');
     this.db.exec(`PRAGMA journal_mode = WAL;
-      CREATE TABLE IF NOT EXISTS conversations (id TEXT PRIMARY KEY, content BLOB NOT NULL);`);
+      CREATE TABLE IF NOT EXISTS conversations (id TEXT PRIMARY KEY, content BLOB NOT NULL);
+      CREATE TABLE IF NOT EXISTS demo_starts (id TEXT PRIMARY KEY, created INTEGER NOT NULL, content BLOB NOT NULL);
+      CREATE INDEX IF NOT EXISTS demo_created ON demo_starts(created);
+      CREATE TABLE IF NOT EXISTS demo_requests (scope TEXT NOT NULL, started INTEGER NOT NULL);`);
     // Build a process-local lookup from the encrypted rows. A paired phone
     // polls frequently and should only ever decrypt its own conversation.
     this.customerTokens = new Map();
@@ -62,6 +65,24 @@ export class Store {
   get(id) {
     const row = this.db.prepare('SELECT content FROM conversations WHERE id = ?').get(id);
     return row && this.decode(row.content);
+  }
+
+  demoStart(id) {
+    const row = this.db.prepare('SELECT content FROM demo_starts WHERE id = ?').get(id);
+    return row && this.decode(row.content);
+  }
+
+  saveDemoStart(id, start) {
+    this.db.prepare('DELETE FROM demo_starts WHERE created < ?').run(Date.now() - 86400000);
+    this.db.prepare('INSERT OR REPLACE INTO demo_starts VALUES (?, ?, ?)').run(id, Date.now(), this.encode(start));
+  }
+
+  // One server process. Count actual network attempts, including retries, across restarts.
+  reserveDemoRequest(scope, limit, time = Date.now()) {
+    this.db.prepare('DELETE FROM demo_requests WHERE started <= ?').run(time - 61000);
+    if (this.db.prepare('SELECT count(*) AS n FROM demo_requests WHERE scope = ?').get(scope).n >= limit) return false;
+    this.db.prepare('INSERT INTO demo_requests VALUES (?, ?)').run(scope, time);
+    return true;
   }
 
   insert(conversation) {

@@ -5,8 +5,12 @@ const oneDay = 24 * 60 * 60 * 1000;
 const hex = /^[a-f0-9]{48}$/u;
 export const bearer = request => request.headers.authorization?.match(/^Bearer ([a-f0-9]{32}|[a-f0-9]{48})$/u)?.[1];
 
+export function guestCase(c) {
+  return c?.audience === 'practice' || c?.audience === 'sandbox-demo';
+}
+
 export function demoActive(c, time) {
-  return c?.audience === 'practice' && c.demo
+  return guestCase(c) && c.demo
     && time - Date.parse(c.demoActivity || c.createdAt) < oneDay;
 }
 

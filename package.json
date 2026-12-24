@@ -9,6 +9,7 @@
     "start": "node --env-file-if-exists=.env --env-file-if-exists=.env.gemini src/server.mjs",
     "test": "node --test \"test/*.test.mjs\"",
     "test:sandbox": "node scripts/sandbox-check.mjs",
+    "test:demo:sandbox": "node --env-file-if-exists=.env scripts/demo-sandbox-check.mjs",
     "build": "tsc --noEmit && vite build",
     "dev": "vite",
     "test:browser": "playwright test",

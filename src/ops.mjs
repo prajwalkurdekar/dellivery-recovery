@@ -2,7 +2,7 @@ import { randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
 import { keyScope } from './tms.mjs';
 import { languageOf, languages } from './locales.mjs';
 import { replyPhrases, translate } from './translation.mjs';
-import { demoActive } from './pairing.mjs';
+import { demoActive, guestCase } from './pairing.mjs';
 
 const roles = new Set(['agent', 'lead', 'admin']);
 const done = new Set(['resolved', 'closed', 'opted_out']);
@@ -36,7 +36,7 @@ function detail(c) {
     ({ at, type: 'message_' + role, actor: author }));
   return {
     ...summarize(c), messages, timeline: [...events, ...conversationEvents].sort((a, b) => a.at.localeCompare(b.at)),
-    pending: Boolean(c.operation), practice: c.audience === 'practice'
+    pending: Boolean(c.operation), practice: c.audience === 'practice', transport: c.transport
   };
 }
 
@@ -58,7 +58,7 @@ export function createOps({ store, practice, locked, providers, now, accounts = 
   const authToken = request => request.headers.authorization?.match(/^Bearer ([a-f0-9]{48})$/u)?.[1];
   const operationalScope = operationalKey ? keyScope(operationalKey) : null;
   const access = (session, c) => Boolean(c && (session.guest
-    ? c.audience === 'practice' && c.opsScope === session.token && (!c.demo || demoActive(c, +now()))
+    ? guestCase(c) && c.opsScope === session.token && (!c.demo || demoActive(c, +now()))
     : c.audience === 'production' && c.scope === operationalScope
       && (session.role === 'admin' || session.brands.includes(c.brand))));
 
@@ -120,7 +120,7 @@ export function createOps({ store, practice, locked, providers, now, accounts = 
       sessions.delete(token);
       session = null;
     }
-    if (!session && token && store.all().some(c => c.audience === 'practice' && c.opsScope === token)) {
+    if (!session && token && store.all().some(c => guestCase(c) && c.opsScope === token)) {
       session = { id: token, token, name: 'Demo operator', guest: true, role: 'agent' };
     }
     if (!session) return send(response, 401, { error: 'Open a guest workspace or sign in.' });
@@ -141,7 +141,8 @@ export function createOps({ store, practice, locked, providers, now, accounts = 
       const pageCount = Math.max(1, Math.ceil(cases.length / 40));
       const page = Number.isSafeInteger(requestedPage) ? Math.max(1, Math.min(requestedPage, pageCount)) : 1;
       return send(response, 200, { cases: cases.slice((page - 1) * 40, page * 40).map(summarize), count: cases.length, page, pageCount,
-        metrics: metrics(all), guest: Boolean(session.guest), role: session.role, phrases: replyPhrases });
+        metrics: metrics(all), guest: Boolean(session.guest), sandbox: all.some(c => c.audience === 'sandbox-demo'),
+        role: session.role, phrases: replyPhrases });
     }
     const match = path.match(/^\/api\/ops\/cases\/([0-9a-f]{32})(?:\/(takeover|reply|translate|resolve))?$/u);
     if (!match) return send(response, 404, { error: 'Not found.' });
