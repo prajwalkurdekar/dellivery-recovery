@@ -1,6 +1,6 @@
 # Pilot conversation replay
 
-**300/300 correct (100.0%).** Run 2026-12-23T15:44:16.284Z. Agent and scorer fingerprint `651e3378b42a`.
+**300/300 correct (100.0%).** Run 2026-12-24T05:58:27.591Z. Agent and scorer fingerprint `3cff3ebacf91`.
 
 Run `npm run eval -- <path to sample_conversations.jsonl>` to reproduce. The harness uses the guided agent, isolated transport state, a fixed IST clock, and sandbox-checked pincode fixtures. It calls no hosted model and makes no live TMS writes. The scorer reads expected outcomes after the agent handles the customer turns.
 

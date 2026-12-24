@@ -48,7 +48,7 @@ A [Cloudflare Quick Tunnel](https://developers.cloudflare.com/tunnel/get-started
 ## Pilot limits
 
 - The public interactive demo uses synthetic shipments in the contest sandbox. The home page preview, standalone guest dashboard and simulation fallback use sample data. Open operations directly from a live demo to inspect its sandbox shipment.
-- Two-way translation currently masks phone numbers and may pass other entered wording to the configured provider. Keep live translation disabled for real customer data until broader PII handling is in place.
+- Two-way translation substitutes private details locally and validates returned placeholders. Names that coincide with ordinary delivery words can be ambiguous. Keep using synthetic data and review unusual wording in the original before sending.
 - The alternate Cloudflare and Supabase stack still needs a persistence and scheduler port. The Docker package runs the current implementation.
 - The report measures the guided replay on the supplied set. Independent accuracy, cost per rescue, and hosted availability are separate release evidence.
 

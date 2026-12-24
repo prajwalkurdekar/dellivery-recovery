@@ -56,6 +56,10 @@ test('staff queue ingests paginated NDR events, enforces brand scope, and isolat
     assert.equal((await api('/cases/' + guestCase.id, guestB)).status, 404);
     const takeover = await api('/cases/' + guestCase.id + '/takeover', guestA, {});
     assert.equal(takeover.value.mine, true);
+    for (const text of ['Refund guaranteed', 'Discount milega', 'आपको छूट मिलेगी', 'தள்ளுபடி கிடைக்கும்']) {
+      assert.equal((await api('/cases/' + guestCase.id + '/translate', guestA, { text })).status, 422);
+      assert.equal((await api('/cases/' + guestCase.id + '/reply', guestA, { text, message_id: crypto.randomUUID() })).status, 422);
+    }
     const resolved = await api('/cases/' + guestCase.id + '/resolve', guestA, {});
     assert.equal(resolved.value.status, 'resolved');
     assert.equal((await api('/cases/' + guestCase.id + '/reply', guestA, { text: 'Late reply' })).status, 409);

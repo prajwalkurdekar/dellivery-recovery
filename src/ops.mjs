@@ -1,4 +1,5 @@
 import { randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
+import { normalize, refund } from './intent.mjs';
 import { keyScope } from './tms.mjs';
 import { languageOf, languages } from './locales.mjs';
 import { replyPhrases, translate } from './translation.mjs';
@@ -8,7 +9,6 @@ const roles = new Set(['agent', 'lead', 'admin']);
 const done = new Set(['resolved', 'closed', 'opted_out']);
 const benefits = new Set(['reattempt', 'address', 'payment-mode']);
 const priority = c => c.operation ? 0 : c.status === 'escalated' ? 1 : c.owner ? 2 : done.has(c.status) ? 4 : 3;
-const forbiddenPromise = /\b(?:refund|discount|free delivery)\b|रिफंड|छूट|தள்ளுபடி|பணத்திருப்ப/iu;
 
 function localAccounts() {
   try {
@@ -163,6 +163,7 @@ export function createOps({ store, practice, locked, providers, now, accounts = 
         return send(response, 400, { error: 'Select a customer message or enter a reply.' });
       }
       if (!sourceMessage && c.owner?.id !== session.id) return send(response, 409, { error: 'Take over the shipment to draft a reply.' });
+      if (!sourceMessage && refund.test(normalize(source))) return send(response, 422, { error: 'Remove refund or discount wording before translating.' });
       const from = sourceMessage ? sourceMessage.language || languageOf(source, c.language) : 'en';
       const to = sourceMessage ? 'en' : c.language;
       const translated = await translate(source, from, to, providers);
@@ -194,7 +195,7 @@ export function createOps({ store, practice, locked, providers, now, accounts = 
             || typeof body.message_id !== 'string' || !/^[a-f0-9-]{36}$/u.test(body.message_id)) {
             return send(response, 400, { error: 'Enter a valid reply.' });
           }
-          if (forbiddenPromise.test(body.text) && !session.guest) return send(response, 422, { error: 'Remove refund or discount wording before sending.' });
+          if (refund.test(normalize(body.text))) return send(response, 422, { error: 'Remove refund or discount wording before sending.' });
           if (body.target && body.target !== live.language) return send(response, 409, { error: 'Customer language changed. Review the reply again.' });
           const ids = live.staffMessageIds ||= [];
           if (!ids.includes(body.message_id)) {

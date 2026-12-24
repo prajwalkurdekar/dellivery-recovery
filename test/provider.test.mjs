@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { geminiTranslatorFromEnv, maskForProvider, maskTranslationPhones, tryInterpret } from '../src/provider.mjs';
 import { Agent } from '../src/agent.mjs';
+import { translate } from '../src/translation.mjs';
 
 test('backup model can suggest a slot but only customer confirmation writes it', async () => {
   const writes = [];
@@ -35,7 +36,7 @@ test('provider only receives allowlisted words and output cannot be a write comm
   assert.equal(await tryInterpret({ interpret: async () => { throw new Error('down'); } }, text, 'en', ''), null);
 });
 
-test('Gemini translation preserves the full wording and withholds only the phone number', async () => {
+test('Gemini gets protected text and the local preview restores details except the phone', async () => {
   const previous = process.env.GEMINI_API_KEY;
   process.env.GEMINI_API_KEY = 'fake-test-key';
   try {
@@ -45,10 +46,11 @@ test('Gemini translation preserves the full wording and withholds only the phone
       const input = JSON.parse(payload.contents[0].parts[0].text);
       assert.match(input.text, /Please deliver the parcel tomorrow afternoon/);
       assert.match(input.text, /I will be home/);
-      assert.match(input.text, /Jane Rao, Flat 42, Maple Road, pincode 560038\./);
+      assert.doesNotMatch(options.body, /Jane|Rao|Maple|42|560038/);
       assert.doesNotMatch(input.text, /98765|43210|\+91/u);
       assert.match(input.text, /\[phone hidden\]/);
-      return Response.json({ candidates: [{ content: { parts: [{ text: '{"text":"நாளை மதியம் டெலிவரி செய்யுங்கள். [phone hidden]"}' }] } }] });
+      const text = input.text.replace('Please deliver the parcel tomorrow afternoon', 'நாளை மதியம் டெலிவரி செய்யுங்கள்');
+      return Response.json({ candidates: [{ content: { parts: [{ text: JSON.stringify({ text }) }] } }] });
     });
     const translated = await provider.translate({
       from: 'en', to: 'ta',
@@ -56,10 +58,44 @@ test('Gemini translation preserves the full wording and withholds only the phone
     });
     assert.equal(translated.redacted, true);
     assert.match(translated.text, /\[phone hidden\]/);
+    assert.match(translated.text, /Jane Rao, Flat 42, Maple Road, pincode 560038/);
   } finally {
     if (previous === undefined) delete process.env.GEMINI_API_KEY;
     else process.env.GEMINI_API_KEY = previous;
   }
+});
+
+test('translation keeps private data local across failures and rejects damaged placeholders', async () => {
+  for (const name of ['Priya Shah', 'प्रिया शाह', 'பிரியா ஷா']) {
+    const text = 'Please deliver to ' + name + ', 18 Lake Gardens, ५६००३८. priya@example.net DLVS44123';
+    const calls = [];
+    const providers = [
+      { translate: async input => { calls.push(input); throw Error('offline'); } },
+      { translate: async input => { calls.push(input); return { text: 'lost details' }; } },
+      { translate: async input => { calls.push(input); return input; } }
+    ];
+    const result = await translate(text, 'ta', 'en', providers);
+    assert.equal(calls.length, 3);
+    assert.doesNotMatch(JSON.stringify(calls), /priya|शाह|பிரியா|Lake|Gardens|५६|example|DLVS|44123/i);
+    assert.equal(result.text, text);
+    for (const bad of ['[P2] [P1]', '[P1] [P1]', '[P1] 9999999999', '[P1] [P42]']) {
+      assert.equal(await translate('Hi Neha', 'en', 'ta', [{ translate: async () => ({ text: bad }) }]), null);
+    }
+  }
+});
+
+test('STOP takes priority after a closed chat and cannot cause a second opt-out or reminder', async () => {
+  const writes = [];
+  const agent = new Agent({ store: { save() {} }, tms: { apply: async (_, __, a) => { writes.push(a.type); return {}; } } });
+  for (const language of ['en', 'hi', 'hinglish', 'ta']) {
+    const c = { id: language, status: 'closed', language, messages: [], events: [] };
+    await agent.turn(c, ' STOP! ');
+    assert.equal(c.status, 'opted_out');
+    assert.deepEqual(await agent.turn(c, 'STOP'), []);
+    await agent.tick(c);
+    assert.equal(c.messages.length, 2);
+  }
+  assert.deepEqual(writes, Array(4).fill('opt-out'));
 });
 
 test('phone masking leaves ordinary text, PIN codes, dates, and labeled references intact', () => {

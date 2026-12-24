@@ -333,14 +333,15 @@ export class Agent {
 
   async turn(c, rawText, { interactive = false } = {}) {
     const now = this.now();
-    if (c.status === 'opted_out' || c.status === 'closed' || (c.owner && c.status === 'resolved')) return [];
+    if (c.status === 'opted_out') return [];
     const text = normalize(rawText);
+    const f = understand(text);
+    if (!f.stop && (c.status === 'closed' || (c.owner && c.status === 'resolved'))) return [];
     const messageLanguage = languageOf(text, c.language);
     if (!c.manualLanguage) c.language = messageLanguage;
     const l = languages[c.language];
     const t = key => say(c.language, key);
     const answer = (...parts) => reply(c, join(...parts), now);
-    const f = understand(text);
     const operation = proposal => ({ ...proposal, id: digest(c.id + ':' + proposal.id) });
     c.messages.push({ role: 'customer', text: rawText, language: messageLanguage, at: now.toISOString() });
     if (f.stop) {
