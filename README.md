@@ -1,4 +1,6 @@
-# Dellivery delivery recovery
+# Dellivery · Failed delivery recovery
+
+[Live application](https://dellivery-production.up.railway.app/) · [Architecture and data model](ARCHITECTURE.md) · [Discovery](docs/discovery.md) · [Evaluation](docs/evaluation.md)
 
 An AccioJob contest pilot for recovering failed cash-on-delivery shipments. This revision includes a responsive customer chat, a multilingual delivery agent, an operations dashboard and a local API backed by the Dellivery sandbox.
 
@@ -7,6 +9,36 @@ An AccioJob contest pilot for recovering failed cash-on-delivery shipments. This
 If the sandbox cannot open a shipment, choose **Try again** or **Use simulation**. Simulation is clearly labelled and makes no TMS calls. **Start live** opens a fresh sandbox case. An existing live conversation keeps its AWB during outages. Unverified updates stay pending. The [How it works example](https://dellivery-production.up.railway.app/#workflow) runs entirely in the browser.
 
 Try [a disputed refusal in Hinglish](https://dellivery-production.up.railway.app/demo?scenario=refused&language=hinglish). Follow the [multilingual chat checks](docs/chat-checks.md) to test informal replies, scheduling, address corrections, payment changes, staff handoff and interrupted connections. You can switch language mid-chat. The assistant remembers preferences for this shipment and asks for confirmation before a transport change.
+
+## Test access and two-minute walkthrough
+
+No signup, password or personal phone number is required for the public walkthrough. Use fictional details only.
+
+1. Open the [customer demo](https://dellivery-production.up.railway.app/demo?scenario=reschedule&language=en) in a private window. Look for **Live TMS sandbox** and note the AWB in **Shipment timeline**.
+2. Choose the suggested morning slot. Check the proposed date, then confirm. The receipt should show **Reattempt scheduled**. Select **Open in operations** to compare the AWB and timeline. A pending result means the sandbox has yet to verify the change.
+3. For human takeover, start a fresh case and select **Talk to a person**. Open the case in operations, select **Take over** and send a reply. Check that it appears in the customer tab. Sending STOP makes the case read-only.
+4. For a separate multi-case exercise, visit [Operations](https://dellivery-production.up.railway.app/ops) and select **Open guest dashboard**. This creates four simulated cases. Staff sign-in is restricted to provisioned accounts. No shared staff password is published.
+
+## Feature status
+
+| Area | What works | Boundary |
+|---|---|---|
+| M1 Discovery | Workflow, baseline, metrics and risks | Targets need a real pilot |
+| M2 Transport | Paged polling, backoff, rate limiting, idempotent updates and readback | Contest sandbox only |
+| M3 Agent | English, Hindi, Hinglish and Tamil, corrections, combined confirmations, refusal, abuse and one reminder | Outreach is in web chat. No external notifications or calls |
+| M4 Outcomes | Slot, address with landmark, prepaid request, return and opt-out with a shipment timeline | Payment and final delivery are separate outcomes |
+| M5 Operations | Queue filters, takeover, translation preview and metrics | Recovery actions are a proxy for deliveries saved |
+| M6 Safety | Protected provider inputs, generic diagnostics, STOP and promise checks | Use synthetic data. Free text can be ambiguous |
+| Additional | QR pairing, native scripts, sandbox pincode checks and 300-case replay | Full brand settings and measured cost per rescue remain future work |
+
+## AI usage log
+
+| Stage | Tool and contribution | Verification |
+|---|---|---|
+| Planning and design | ChatGPT and Codex assisted with scope, conversation policies, interface design and implementation planning. The project owner chose the workflows and reviewed the screens. | Compared with the brief, kickoff notes and feedback from phone testing |
+| Implementation | Codex generated and revised substantial portions of the frontend, server, integration, automated tests, documentation and deployment commands. | Node tests, browser tests, GitHub Actions and live sandbox checks |
+| Runtime | Guided rules handle routine turns. Gemini translates unfamiliar operations messages. Optional classifier adapters can suggest an intent. | The server validates actions. Staff review outbound translations before sending |
+| Evaluation | Codex built the replay harness and used supplied examples to improve the agent. | The published result covers the supplied examples only. The replay uses no hosted model |
 
 ## Run the chat
 
@@ -42,10 +74,22 @@ Guided chat works without credentials. The server can use an OpenAI-compatible c
 
 ### Evaluation API
 
-Copy `.env.example` to `.env`, set `ENABLE_EVAL_HOOKS=true` for an isolated development run, then run `npm start`. The HTTP server binds to loopback. Both hooks are disabled by default.
+For local setup, copy [the environment template](.env.example) to `.env` if the file does not exist. Set `ENABLE_EVAL_HOOKS=true` and run `npm start`. Both hooks are disabled by default locally and enabled on the public deployment. Use the base URL `https://dellivery-production.up.railway.app` and JSON content type.
 
 - `POST /api/eval/conversations` accepts `awb` and `tms_api_key`.
 - `POST /api/eval/conversations/{id}/messages` accepts `text`.
+
+Example request bodies, in order, with placeholders for a test tenant and one of its open AWBs
+
+```json
+{"awb":"YOUR_AWB","tms_api_key":"YOUR_SANDBOX_KEY"}
+```
+
+```json
+{"text":"Please try tomorrow afternoon"}
+```
+
+Use the first response's `conversation_id` for `{id}`. Both responses include `messages`, an array of objects with a `text` field. Confirm the proposal in a separate message and check the same AWB with the caller's sandbox key.
 
 Use a sandbox tenant. The service stores its development state under the ignored `.local/` directory. The database and its encryption key are both local development files. Keep that directory out of a repository or backup shared with others.
 

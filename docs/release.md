@@ -1,6 +1,6 @@
 # Contest release
 
-The [hosted pilot](https://dellivery-production.up.railway.app) includes the multilingual recovery changes from [commit 36cd859](https://github.com/prajwalkurdekar/dellivery-recovery/commit/36cd859). Its [build and test run](https://github.com/prajwalkurdekar/dellivery-recovery/actions/runs/51372694887) passed. See the [chat checks](chat-checks.md) for multilingual scenarios and expected replies.
+The [hosted pilot](https://dellivery-production.up.railway.app) runs the multilingual web chat and evaluation API. See the [latest automated checks](https://github.com/prajwalkurdekar/dellivery-recovery/actions) and the [chat checks](chat-checks.md) for multilingual scenarios and expected replies.
 
 For a landing page release, check each language and scenario combination. Confirm and reset the sample chat, verify that its timeline follows the selection and check that the preview makes no API calls. Then open a demo chat and the operations dashboard. The [landing page browser tests](../browser-tests/landing.spec.ts) cover these interactions.
 
@@ -33,7 +33,7 @@ Open the landing page on port 8080 and try the sample shipment. For two devices,
 
 The Railway configuration selects the repository Dockerfile and checks `/health`. Create a single service, attach a volume at `/data`, and generate its HTTPS domain. Deploy from a clean checkout of the reviewed commit with `railway up` so local credentials and pilot files stay outside the upload. The Free plan has a monthly usage limit and idle sleep, so check account eligibility, the available allowance and the timer behavior before relying on it for judging. [Railway Free plan](https://docs.railway.com/pricing/free-plan) · [Volume setup](https://docs.railway.com/volumes)
 
-The workspace was on a 30-day, $5-credit trial at deployment on 23 December. Review the allowance and the plan changeover before the trial ends, which may happen before 31 January. No paid upgrade was selected. Test the same public URL and verify the mounted volume after any plan change or redeployment. [Workspace plans](https://railway.com/workspace/plans)
+On 24 December 2026 the workspace moved from trial to Railway Free. The public hostname and an existing demo conversation survived the change. Check [workspace usage](https://railway.com/workspace/usage) before judging. Resource limits can stop the service, and background polling can keep the server awake.
 
 A [Cloudflare Quick Tunnel](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/) can preview the practice flow on another network. It depends on the local process and provides a temporary URL. Use a hosted HTTPS domain for the submission and verify the judge routes there.
 
@@ -49,7 +49,6 @@ A [Cloudflare Quick Tunnel](https://developers.cloudflare.com/tunnel/get-started
 
 - The public interactive demo uses synthetic shipments in the contest sandbox. The home page preview, standalone guest dashboard and simulation fallback use sample data. Open operations directly from a live demo to inspect its sandbox shipment.
 - Two-way translation substitutes private details locally and validates returned placeholders. Names that coincide with ordinary delivery words can be ambiguous. Keep using synthetic data and review unusual wording in the original before sending.
-- The alternate Cloudflare and Supabase stack still needs a persistence and scheduler port. The Docker package runs the current implementation.
 - The report measures the guided replay on the supplied set. Independent accuracy, cost per rescue, and hosted availability are separate release evidence.
 
 ## Walkthrough rehearsal
@@ -57,11 +56,3 @@ A [Cloudflare Quick Tunnel](https://developers.cloudflare.com/tunnel/get-started
 - **Wrong reschedule.** Start with what the operator sees and the customer impact. Compare the confirmed date and slot, the operation sent, and the TMS readback. If the TMS shows a different slot, leave the case pending, hold conflicting writes, and escalate with the original evidence. Give the customer a revised time after the team verifies it.
 - **Trade-offs.** Explain why the demo uses isolated sample data, why a verified TMS update gates the success message, and where staff take over. Show the actual lost-response sandbox check, and explain what the scored replay measures.
 - **Week one.** Compare comparable cohorts by brand, failure reason, and language. Track outreach, replies, verified reattempts, time to resolution, escalation, and unexpected writes. Report RTO and delivered reattempt rates once the shipments have final outcomes.
-
-Three-line submission draft, for use after the live release checks pass:
-
-```text
-Dellivery helps customers recover failed COD deliveries through web chat in English, Hindi, Hinglish, and Tamil.
-The agent confirms changes, writes them to the TMS, and shares shipment history with operations.
-The submission includes a two-device QR demo, a supplied-set evaluation report, and a live sandbox check for a lost booking response.
-```
