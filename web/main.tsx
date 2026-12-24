@@ -333,20 +333,22 @@ function App() {
             <span>{live ? 'Use sample details only' : 'No TMS writes'}</span></>
             : busy ? 'Opening shipment…' : 'Shipment unavailable'}
         </div>
-        <div className="demo-actions">
-          <button type="button" disabled={!chat || busy} onClick={() => {
+        {chat && <div className="demo-actions">
+          <button type="button" disabled={busy} onClick={() => {
             setPairOpen(true);
-            if (!chat?.pairing || chat.pairing.state === 'idle') void pairAction('start');
-          }}>{phoneControls ? 'Phone connected' : chat?.pairing?.state === 'requested' ? 'Review phone request' : 'Pair a phone'}</button>
-          {chat?.ops_path && <a className="ops-link" href={chat.ops_path} target="_blank" rel="noreferrer">Open in operations ↗</a>}
-          {chat && (chat.messages.length > 1 || !live) && chat.pairing?.state === 'idle' &&
+            if (!chat.pairing || chat.pairing.state === 'idle') void pairAction('start');
+          }}>{phoneControls ? 'Phone connected' : chat.pairing?.state === 'requested' ? 'Review phone request' : 'Pair a phone'}</button>
+          {chat.ops_path && <a className="ops-link" aria-label="Open in operations" href={chat.ops_path} target="_blank" rel="noreferrer">
+            <span><span className="ops-prefix">Open in </span>operations ↗</span>
+          </a>}
+          {(chat.messages.length > 1 || !live) && chat.pairing?.state === 'idle' &&
             <button type="button" className={'demo-reset' + (retryLive ? ' retry-live' : '')} aria-label={resetLabel} title={resetLabel}
               disabled={busy || pairBusy} onClick={() => open(scenario, language)}>
               <svg width="17" height="17" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                 <path d="M3 4v6h6M3.5 10a9 9 0 1 1 2.1 8.4"/>
               </svg><span>{resetLabel}</span>
             </button>}
-        </div>
+        </div>}
         {chat?.timeline && <details className="demo-timeline" open={showTimeline} onToggle={event => setShowTimeline(event.currentTarget.open)}>
           <summary>Shipment timeline <span>{chat.shipment_label}</span></summary>
           <div className="demo-history">
@@ -383,11 +385,19 @@ function App() {
             const panel = event.currentTarget;
             atBottom.current = panel.scrollHeight - panel.scrollTop - panel.clientHeight < 20;
           }}>
-          <div className="log-inner">
+          <div className={chat ? 'log-inner' : 'log-inner opening-chat'}>
             {chat && <p className="conversation-label">{chat.demo_mode
               ? (live ? 'TMS sandbox · ' + chat.shipment_label + ' · Use sample details' : 'Simulation · Sample shipment')
               : 'Shipment conversation'}</p>}
             {!chat && busy && <p role="status" className="waiting">{privateChat ? 'Connecting…' : 'Opening your demo shipment…'}</p>}
+            {!chat && error && <div className="opening-error" role="alert">
+              <strong>{privateChat ? 'Couldn’t open this chat' : 'Couldn’t open the shipment'}</strong>
+              <p>{error}</p>
+              <div className="demo-retry">
+                <button type="button" onClick={() => open(scenario, selectedLanguage, true)}>Try again</button>
+                {offerFallback && <button type="button" onClick={() => open(scenario, selectedLanguage, true, true)}>Use simulation</button>}
+              </div>
+            </div>}
             {chat?.messages.map((message, index) => (
               <article className={`message ${message.role}`} key={index} lang={(message.language || language) === 'hinglish' ? 'hi-Latn' : message.language || language}>
                 {message.role === 'staff' && <span className="staff-label">{message.author || ui.mention}</span>}
@@ -410,12 +420,8 @@ function App() {
               setError('Phone disconnected. Scan a new QR code to reconnect.');
             } catch (reason) { setError((reason as Error).message); }
           }}>Disconnect phone</button></div>}
-          {(error || expired) && <div className="error" role="alert">{error || ui.unavailable}
-            {!chat && <div className="demo-retry">
-              <button type="button" onClick={() => open(scenario, selectedLanguage, true)}>Try again</button>
-              {offerFallback && <button type="button" onClick={() => open(scenario, selectedLanguage, true, true)}>Use simulation</button>}
-            </div>}
-            {chat && !expired && sendAttempt.current && error === ui.failed && <button type="button" disabled={busy}
+          {chat && (error || expired) && <div className="error" role="alert">{error || ui.unavailable}
+            {!expired && sendAttempt.current && error === ui.failed && <button type="button" disabled={busy}
               onClick={() => send(sendAttempt.current?.text || '')}>{ui.retry}</button>}
           </div>}
           {!chat ? null : phoneControls ? <p className="read-only" role="status">The paired phone controls customer replies.</p>
