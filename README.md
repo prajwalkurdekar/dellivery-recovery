@@ -33,10 +33,12 @@ No signup, password or personal phone number is required for the public walkthro
 
 ## AI usage log
 
-| Stage | Tool and contribution | Verification |
+I chose the recovery workflows, set the rules for human takeover and tested the demo on my phone. When I found that the assistant missed informal Hinglish replies, I shared the conversation and asked for improvements across all four languages.
+
+| Stage | How I used AI | Verification |
 |---|---|---|
-| Planning and design | ChatGPT and Codex assisted with scope, conversation policies, interface design and implementation planning. The project owner chose the workflows and reviewed the screens. | Compared with the brief, kickoff notes and feedback from phone testing |
-| Implementation | Codex generated and revised substantial portions of the frontend, server, integration, automated tests, documentation and deployment commands. | Node tests, browser tests, GitHub Actions and live sandbox checks |
+| Planning and design | I used ChatGPT and Codex to explore design options and chose a web chat with QR pairing, a live sandbox demo and a simulation fallback. | Reviewed the client brief and kickoff notes and tested the mobile layout |
+| Implementation | I used Codex as a coding assistant to write and revise the frontend, backend, TMS integration and automated tests. It also helped with documentation and deployment. | Node tests, browser tests, GitHub Actions and live sandbox checks |
 | Runtime | Guided rules handle routine turns. Gemini translates unfamiliar operations messages. Optional classifier adapters can suggest an intent. | The server validates actions. Staff review outbound translations before sending |
 | Evaluation | Codex built the replay harness and used supplied examples to improve the agent. | The published result covers the supplied examples only. The replay uses no hosted model |
 
